@@ -17,6 +17,8 @@ bash vault/generate-certs.sh
 echo ""
 echo "[2/6] Preparing Vault permissions..."
 
+
+# need to change because this run everytime 
 docker compose run --rm --user root --entrypoint sh vault -c '
     chown -R 100:1000 /vault/data
     chown 100:1000 /vault/certs/vault.key

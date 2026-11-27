@@ -1,3 +1,3 @@
-path "kv/data/waurd" {
+path "kv/data/waurd/backend" {
   capabilities = ["read"]
 }

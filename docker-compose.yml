@@ -78,15 +78,17 @@ services:
     restart: unless-stopped
     entrypoint: ["vault"]
     command: ["server", "-config=/vault/config/config.hcl"]
-    cap_add:
-      - IPC_LOCK
     ports:
       - "127.0.0.1:18201:18200"
     environment:
-      VAULT_ADDR: http://127.0.0.1:18200
+      VAULT_ADDR: "https://vault:18200"
+      VAULT_CACERT: "/vault/certs/ca.crt"
     volumes:
       - vault_data:/vault/data
       - ./vault/config:/vault/config:ro
+      - ./vault/certs/ca.crt:/vault/certs/ca.crt:ro
+      - ./vault/certs/vault.crt:/vault/certs/vault.crt:ro
+      - ./vault/certs/vault.key:/vault/certs/vault.key
 
 volumes:
   redis_data:

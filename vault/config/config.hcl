@@ -6,9 +6,9 @@ storage "file" {
 }
 
 listener "tcp" {
-  address     = "0.0.0.0:18200"
-  tls_disable = 1
+  address       = "0.0.0.0:18200"
+  tls_cert_file = "/vault/certs/vault.crt"
+  tls_key_file  = "/vault/certs/vault.key"
 }
 
-api_addr = "http://127.0.0.1:18201"
-
+api_addr = "https://vault:18200"

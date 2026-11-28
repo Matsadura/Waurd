@@ -2,18 +2,9 @@
 import asyncio
 import logging
 
-from backend.core.vault import load_vault_secrets #vault
 from backend.core.config import settings
-
-# vault - Load secrets before importing the database engine
-vault_secrets = load_vault_secrets()
-
-settings.DB_PASSWORD = vault_secrets["DB_USER_PASSWORD"]
-settings.GOOGLE_CLIENT_SECRET = vault_secrets["GOOGLE_CLIENT_SECRET"]
-
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError

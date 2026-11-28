@@ -54,4 +54,22 @@ docker compose exec -T vault vault write auth/approle/role/waurd-backend \
     token_ttl="1h" \
     token_max_ttl="4h"
 
+echo "Generating AppRole credentials..."
+
+ROLE_ID=$(docker compose exec -T vault \
+    vault read -field=role_id auth/approle/role/waurd-backend/role-id)
+
+SECRET_ID=$(docker compose exec -T vault \
+    vault write -f -field=secret_id auth/approle/role/waurd-backend/secret-id)
+
+umask 077
+
+printf 'VAULT_ROLE_ID=%s\nVAULT_SECRET_ID=%s\n' \
+    "$ROLE_ID" "$SECRET_ID" > vault/approle.env
+
+unset ROLE_ID SECRET_ID
+
+chmod 600 vault/approle.env
+
+echo "AppRole credentials generated successfully."
 echo "Vault configuration completed successfully!"

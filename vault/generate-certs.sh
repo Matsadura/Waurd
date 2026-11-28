@@ -22,6 +22,8 @@ openssl genrsa -out "$CERT_DIR/ca.key" 4096
 openssl req -x509 -new -key "$CERT_DIR/ca.key" \
     -sha256 -days 3650 \
     -subj "/CN=Waurd-Vault-CA" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -out "$CERT_DIR/ca.crt"
 
 echo "Generating Vault server certificate..."

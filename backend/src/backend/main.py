@@ -1,6 +1,16 @@
 # backend/main.py
 import asyncio
 import logging
+
+from backend.core.vault import load_vault_secrets #vault
+from backend.core.config import settings
+
+# vault - Load secrets before importing the database engine
+vault_secrets = load_vault_secrets()
+
+settings.DB_PASSWORD = vault_secrets["DB_USER_PASSWORD"]
+settings.GOOGLE_CLIENT_SECRET = vault_secrets["GOOGLE_CLIENT_SECRET"]
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,7 +28,7 @@ from backend.ws.records import abandon_unfinished_matches, sync_achievements
 from backend.ws.chat_ws import reset_online_status
 from backend.ws.chat_ws import router as chat_ws_router
 from backend.ws.match_ws import router as match_ws_router
-from backend.core.config import settings
+
 from backend.core.exceptions import AppException
 from backend.core.matchmakerworker import MatchmakerWorker
 from backend.core.matchmaking_store import MatchmakingQueueStore

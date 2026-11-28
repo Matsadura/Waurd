@@ -21,6 +21,9 @@ services:
       - ./backend:/app
       - /app/.venv
       - media_data:/app/media
+      - ./vault/certs/ca.crt:/certs/ca.crt:ro
+    env_file:
+      - ./vault/approle.env
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - DB_HOST=db
@@ -29,6 +32,8 @@ services:
       - DB_PASSWORD=${DB_USER_PASSWORD:-app_password}
       - DB_NAME=${DB_NAME:-app_db}
       - REDIS_URL=redis://redis:6379
+      - VAULT_ADDR=https://vault:18200
+      - VAULT_CACERT=/certs/ca.crt
     depends_on:
       db:
         condition: service_healthy

@@ -65,7 +65,7 @@
 		--offset: calc(var(--i) - (var(--n) - 1) / 2);
 		--angle: calc(var(--offset) * var(--step));
 
-		--x: calc(var(--radius) * sin(var(--angle)));
+		--x: calc((var(--radius)) * sin(var(--angle)));
 		--y: calc(var(--radius) * (1 - cos(var(--angle))) * 1.3);
 
 		--push: 0px;
@@ -79,7 +79,36 @@
 
 		transition:
 			translate var(--animation-duration) var(--easing) var(--animation-delay),
-			scale var(--animation-duration) var(--easing) var(--animation-delay);
+			scale var(--animation-duration) var(--easing) var(--animation-delay),
+			box-shadow 200ms ease-out,
+			filter 200ms ease-out;
+	}
+
+	.card:hover:not([data-dragging]) {
+		filter: brightness(1.08);
+		animation: hover-glow 0.8s ease-in-out infinite alternate;
+	}
+
+	@keyframes hover-glow {
+		from {
+			box-shadow:
+				0 0 6px 0px rgb(255 241 195 / 22%),
+				0 8px 16px -6px rgb(0 0 0 / 45%);
+		}
+		to {
+			box-shadow:
+				0 0 12px 2px rgb(255 211 115 / 42%),
+				0 10px 20px -6px rgb(0 0 0 / 55%);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.card:hover:not([data-dragging]) {
+			animation: none;
+			box-shadow:
+				0 0 10px 1px rgb(255 241 195 / 30%),
+				0 8px 16px -6px rgb(0 0 0 / 45%);
+		}
 	}
 
 	.card[data-inspected] {

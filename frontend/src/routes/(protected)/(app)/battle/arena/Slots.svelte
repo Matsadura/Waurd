@@ -9,18 +9,21 @@
 <div class="flex items-start justify-center gap-2 px-4">
 	{#each arena.slots as position, i}
 		{@const glyph = position !== null ? arena.glyph(position) : undefined}
+		{@const isTarget = arena.overIndex === i && arena.currentView === 'slots'}
 		<div
 			{@attach arena.slotEl(i)}
 			style:aspect-ratio={FEEL.glyphAspectRatio}
 			class={[
-				'w-36 rounded border border-dashed border-amber-100/30',
-				arena.overIndex === i && arena.currentView === 'slots' ? 'suspanse-pulse' : ''
+				'w-36 rounded border border-dashed transition-all duration-150',
+				isTarget
+					? 'suspanse-pulse scale-105 border-arena-yallow-100 bg-amber-200/12 shadow-[0_0_22px_rgba(255,241,195,0.3)]'
+					: 'border-amber-100/30 bg-black/15'
 			]}
 		>
 			{#key position}
 				{#if glyph !== undefined}
 					<button
-						class="pulse w-full translate-x-(--dx) translate-y-(--dy) cursor-pointer transition-all"
+						class="slot-card pulse w-full translate-x-(--dx) translate-y-(--dy) cursor-pointer transition-all"
 						class:pointer-events-none={arena.phase === 'checking'}
 						class:blur-xs={arena.phase === 'checking'}
 						class:suspanse-pulse={arena.phase === 'checking'}
@@ -32,7 +35,9 @@
 							() => arena.toggle(glyph.position)
 						)}
 					>
-						<GlyphFace {glyph} />
+						<div class="slot-card-inner">
+							<GlyphFace {glyph} />
+						</div>
 					</button>
 				{/if}
 			{/key}
@@ -41,10 +46,44 @@
 </div>
 
 <style>
+	.slot-card-inner {
+		animation: slot-snap 220ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition:
+			transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+			filter 150ms ease-out;
+	}
+
+	.slot-card:hover:not([data-dragging]) .slot-card-inner {
+		transform: translateY(-4px);
+		filter: brightness(1.08) drop-shadow(0 8px 14px rgb(0 0 0 / 50%));
+	}
+
+	.slot-card:active:not([data-dragging]) .slot-card-inner {
+		transform: scale(0.96);
+	}
+
+	.slot-card:global([data-dragging]) .slot-card-inner {
+		transform: scale(1.06) rotate(-2deg);
+		filter: brightness(1.12) drop-shadow(0 18px 22px rgb(0 0 0 / 65%));
+	}
+
+	@keyframes slot-snap {
+		0% {
+			transform: scale(1.12) translateY(-8px);
+		}
+		60% {
+			transform: scale(0.97) translateY(1px);
+		}
+		100% {
+			transform: scale(1) translateY(0);
+		}
+	}
+
 	.valid-animation {
 		animation: valid-frames 300ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
 		--filter: sepia(1) saturate(4) hue-rotate(80deg);
 	}
+
 	.invalid-animation {
 		animation: valid-frames 300ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
 		--filter: sepia(1) saturate(4) hue-rotate(-40deg);
@@ -71,6 +110,13 @@
 		}
 		100% {
 			transform: translate(0, 0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.slot-card-inner {
+			animation: none;
+			transition: none;
 		}
 	}
 </style>

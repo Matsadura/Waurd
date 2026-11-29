@@ -1,6 +1,7 @@
 """Another player's public profile: only what any signed-in player may see."""
 
 from datetime import datetime
+from typing import Literal
 
 from backend.core.identifiers import user_id_to_string
 from backend.game.calculations import level_progress, xp_to_next
@@ -19,6 +20,17 @@ class PublicAchievement(BaseModel):
     unlocked_at: datetime
 
 
+class PlayerFriendship(BaseModel):
+    """How the viewer is linked to the player, for the profile's buttons."""
+
+    status: Literal["NONE", "FRIENDS", "REQUEST_SENT", "REQUEST_RECEIVED"]
+    request_id: int | None = Field(
+        None,
+        description="Pending requests only: withdraw with DELETE, accept or "
+        "decline with PATCH /friends/requests/{request_id}",
+    )
+
+
 class PublicPlayerResponse(BaseModel):
     """No email, role, sign-in or 2FA details: those stay in /users."""
 
@@ -32,6 +44,9 @@ class PublicPlayerResponse(BaseModel):
     # online status is shown to friends only, as in GET /friends; null otherwise
     is_online: bool | None = None
     last_seen_at: datetime | None = None
+    friendship: PlayerFriendship | None = Field(
+        None, description="Null on your own profile"
+    )
     stats: UserStatsResponse | None = Field(
         None, description="Null for a player with no stats yet"
     )

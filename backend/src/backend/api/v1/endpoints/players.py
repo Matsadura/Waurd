@@ -8,14 +8,18 @@ from backend.api.dependencies.auth import get_current_user
 from backend.core.exceptions import EntityNotFoundException
 from backend.db.uow import UnitOfWork
 from backend.models.achievements import Achievement
-from backend.models.friendship import FriendshipStatus
+from backend.models.friendship import Friendship, FriendshipStatus
 from backend.models.match import MatchStatus
 from backend.models.user import User
 from backend.models.user_achievements import UserAchievement
 from backend.repositories.friendship import FriendshipRepository
 from backend.schemas.match import MatchResponse
 from backend.schemas.pagination import PaginatedResponse
-from backend.schemas.player import PublicAchievement, PublicPlayerResponse
+from backend.schemas.player import (
+    PlayerFriendship,
+    PublicAchievement,
+    PublicPlayerResponse,
+)
 from backend.schemas.user import UserStatsResponse
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -25,9 +29,9 @@ router = APIRouter(prefix="/players", tags=["Players"])
 
 async def _visible_player(
     uow: UnitOfWork, viewer: User, player_id: UUID
-) -> tuple[User, FriendshipStatus | None]:
-    """The player and how the viewer is linked to them. A block either way
-    hides the profile, like a missing player."""
+) -> tuple[User, Friendship | None]:
+    """The player and the viewer's friendship row with them. A block either
+    way hides the profile, like a missing player."""
     player = await uow.users.get_by_id(player_id.bytes)
     link = None
     if player is not None and player.id != viewer.id:
@@ -36,7 +40,22 @@ async def _visible_player(
         )
     if player is None or (link is not None and link.status == FriendshipStatus.BLOCKED):
         raise EntityNotFoundException("Player not found")
-    return player, None if link is None else link.status
+    return player, link
+
+
+def _friendship(
+    viewer: User, player: User, link: Friendship | None
+) -> PlayerFriendship | None:
+    if player.id == viewer.id:
+        return None
+    if link is None:
+        return PlayerFriendship(status="NONE")
+    if link.status == FriendshipStatus.ACCEPTED:
+        return PlayerFriendship(status="FRIENDS")
+    sent = link.requester_id == viewer.id
+    return PlayerFriendship(
+        status="REQUEST_SENT" if sent else "REQUEST_RECEIVED", request_id=link.id
+    )
 
 
 @router.get("/{player_id}", response_model=PublicPlayerResponse)
@@ -59,8 +78,8 @@ async def get_player(
             )
             .order_by(UserAchievement.unlocked_at.desc())
         )
-        sees_presence = (
-            player.id == current_user.id or link == FriendshipStatus.ACCEPTED
+        sees_presence = player.id == current_user.id or (
+            link is not None and link.status == FriendshipStatus.ACCEPTED
         )
         return PublicPlayerResponse(
             id=player.id,
@@ -71,6 +90,7 @@ async def get_player(
             level=player.level,
             is_online=player.is_online if sees_presence else None,
             last_seen_at=player.last_seen_at if sees_presence else None,
+            friendship=_friendship(current_user, player, link),
             stats=None if stats is None else UserStatsResponse.model_validate(stats),
             achievements=[
                 PublicAchievement(

@@ -4,6 +4,7 @@ import asyncio
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 
 import pytest
 from anyio.from_thread import start_blocking_portal
@@ -25,6 +26,9 @@ from backend.models import (
 
 ORIGIN = "http://localhost:5173"
 
+# Presence writes running and finished (chat_ws.save_presence, counted below).
+writes = {"running": 0, "done": 0}
+
 
 def uid(user) -> str:  # type: ignore[no-untyped-def]
     return str(uuid.UUID(bytes=user.id))
@@ -36,6 +40,18 @@ def fresh_state(monkeypatch, session_maker):  # type: ignore[no-untyped-def]
     monkeypatch.setattr(chat_ws, "async_session_maker", session_maker)
     # a lock belongs to the event loop that first uses it, and each test has its own
     monkeypatch.setattr(chat_ws, "presence_lock", asyncio.Lock())
+    writes.update(running=0, done=0)
+    save_presence = chat_ws.save_presence
+
+    async def counted(user):  # type: ignore[no-untyped-def]
+        writes["running"] += 1
+        try:
+            await save_presence(user)
+        finally:
+            writes["running"] -= 1
+            writes["done"] += 1
+
+    monkeypatch.setattr(chat_ws, "save_presence", counted)
 
 
 @pytest.fixture
@@ -53,12 +69,29 @@ def client(monkeypatch):  # type: ignore[no-untyped-def]
     with start_blocking_portal() as portal:
         test_client.portal = portal
         yield test_client
+        # A closed socket's handler still records the leave (shielded); closing
+        # the portal now would cancel that write mid-query.
+        wait_until(lambda: writes["running"] == 0)
 
 
+@contextmanager
 def connect(client, user):  # type: ignore[no-untyped-def]
-    return client.websocket_connect(
+    """A chat socket, once the server has stored that its user came online.
+
+    The test client cancels a handler as soon as it closes its socket. Cancelled
+    mid-query, SQLAlchemy terminates the aiosqlite connection, and that close
+    can wait forever, hanging the portal's shutdown. So no socket closes while
+    its arrival is still being written.
+    """
+    first_tab = uid(user) not in chat_ws.sockets
+    wait_until(lambda: writes["running"] == 0)
+    done = writes["done"]
+    with client.websocket_connect(
         "/ws/chat", headers={"origin": ORIGIN, "x-user": uid(user)}
-    )
+    ) as socket:
+        if first_tab:
+            wait_until(lambda: writes["done"] > done)
+        yield socket
 
 
 def receive(socket) -> dict:  # type: ignore[no-untyped-def]

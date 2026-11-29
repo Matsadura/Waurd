@@ -97,7 +97,17 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
 						bestWinStreak: player.stats.best_win_streak
 					}
 				: null,
-			achievements: player.achievements
+			achievements: player.achievements.map((achievement) => ({
+				id: achievement.achievement_id,
+				name: achievement.name,
+				description: achievement.description,
+				xpReward: achievement.xp_reward,
+				unlockedAt: new Date(achievement.unlocked_at).toLocaleDateString('en-US', {
+					month: 'short',
+					day: 'numeric',
+					year: 'numeric'
+				})
+			}))
 		}
 	};
 };

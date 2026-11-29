@@ -1,7 +1,7 @@
 // Shapes of the data shown on the profile pages. They follow the backend schemas
 // (MatchResponse, FriendUserResponse, UserAchievementResponse, PerkResponse), in camelCase.
 
-export type MatchResult = 'win' | 'loss' | 'draw'; // // TODO: Confirm whether draws will be supported by the game.
+export type MatchResult = 'win' | 'loss' | 'draw'; // TODO: Confirm whether draws will be supported by the game.
 
 export type Match = {
 	id: string | number;
@@ -24,11 +24,6 @@ export type Friend = {
 };
 
 export type FriendshipStatus = 'NONE' | 'FRIENDS' | 'REQUEST_SENT' | 'REQUEST_RECEIVED';
-
-export type Friendship = {
-	status: FriendshipStatus;
-	requestId: number | null;
-};
 
 export type Achievement = {
 	id: string;

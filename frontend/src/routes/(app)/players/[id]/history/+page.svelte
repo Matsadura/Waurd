@@ -24,10 +24,10 @@
 </svelte:head>
 
 <section aria-labelledby="duels">
-	<h1 id="duels" class="font-display text-2xl">
+	<h2 id="duels" class="font-display text-2xl">
 		Chronicle of duels
 		<span class="text-lg text-ash">({data.pagination.total})</span>
-	</h1>
+	</h2>
 
 	{#if data.pagination.total === 0}
 		<div class="mt-6 border-l-2 border-bronze/40 py-4 pl-5">

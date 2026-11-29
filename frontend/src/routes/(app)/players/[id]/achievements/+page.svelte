@@ -19,7 +19,7 @@
 
 	{#if data.player.achievements.length}
 		<ul class="mt-4 grid gap-4 md:grid-cols-2">
-			{#each data.player.achievements as achievement (achievement.achievement_id)}
+			{#each data.player.achievements as achievement (achievement.id)}
 				<li>
 					<Frame
 						variant="double-border"
@@ -31,14 +31,10 @@
 
 						<div class="mt-auto pt-3">
 							<p class="text-warning-light">
-								+{achievement.xp_reward} XP
+								+{achievement.xpReward} XP
 							</p>
-							<p class="text-sm text-ash">
-								Unlocked {new Date(achievement.unlocked_at).toLocaleDateString('en-US', {
-									month: 'short',
-									day: 'numeric',
-									year: 'numeric'
-								})}
+							<p class="text-base text-ash">
+								Unlocked {achievement.unlockedAt}
 							</p>
 						</div>
 					</Frame>

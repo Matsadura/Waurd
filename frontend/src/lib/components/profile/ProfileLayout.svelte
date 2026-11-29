@@ -12,8 +12,8 @@
 			level: number;
 			avatarUrl?: string | null;
 			online?: boolean | null;
-			actions?: Snippet;
 		};
+		actions?: Snippet;
 		tabs: { label: string; href: string }[];
 		match?: 'exact' | 'prefix';
 		children: Snippet;

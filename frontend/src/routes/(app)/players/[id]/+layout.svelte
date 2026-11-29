@@ -24,16 +24,8 @@
 		variant: 'success' | 'danger';
 	} | null>(null);
 
-	const handleFriendship: SubmitFunction = ({ action, cancel }) => {
+	const handleFriendship: SubmitFunction = ({ cancel }) => {
 		if (pending) {
-			cancel();
-			return;
-		}
-
-		if (
-			action.pathname === '/profile/friends' &&
-			!confirm(`Remove ${data.player.username} from your friends?`)
-		) {
 			cancel();
 			return;
 		}

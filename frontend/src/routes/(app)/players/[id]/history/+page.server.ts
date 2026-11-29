@@ -12,14 +12,9 @@ type MatchesResponse = {
 	pages: number;
 };
 
-export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
-	if (!locals.user) {
-		redirect(303, '/login');
-	}
-
-	if (params.id === locals.user.id) {
-		redirect(303, '/profile/history');
-	}
+export const load: PageServerLoad = async ({ parent, url, fetch }) => {
+	const { player } = await parent();
+	const playerId = player.id;
 
 	const requestedPage = Number(url.searchParams.get('page') ?? 1);
 	const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -28,7 +23,7 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
 
 	try {
 		response = await fetch(
-			api(`/players/${params.id}/matches?status=FINISHED&page=${page}&size=${PAGE_SIZE}`)
+			api(`/players/${playerId}/matches?status=FINISHED&page=${page}&size=${PAGE_SIZE}`)
 		);
 	} catch {
 		error(502, 'Cannot connect to the backend.');
@@ -50,12 +45,12 @@ export const load: PageServerLoad = async ({ params, url, fetch, locals }) => {
 	const lastPage = Math.max(1, history.pages);
 
 	if (page > lastPage) {
-		redirect(302, `/players/${params.id}/history?page=${lastPage}`);
+		redirect(302, `/players/${playerId}/history?page=${lastPage}`);
 	}
 
 	return {
-		playerId: params.id,
-		matches: history.items.map((match) => toProfileMatch(match, params.id)),
+		playerId,
+		matches: history.items.map((match) => toProfileMatch(match, playerId)),
 		pagination: {
 			page: history.page,
 			pages: history.pages,

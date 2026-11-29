@@ -98,6 +98,7 @@
 				<li>
 					<Row
 						title={friend.username}
+						titleHref={`/players/${friend.id}`}
 						subtitle={data.tab === 'received'
 							? 'Wants to join your fellowship'
 							: 'Awaiting their answer'}

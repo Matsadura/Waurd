@@ -102,6 +102,20 @@ async def update_user(
         return AdminUserResponse.model_validate(user)
 
 
+@router.delete("/{user_id}/avatar", response_model=AdminUserResponse)
+async def remove_avatar(
+    user_id: UUID, uow: UnitOfWork = Depends()
+) -> AdminUserResponse:
+    """Remove a user's avatar, uploaded or external; the default image shows."""
+    async with uow:
+        user = await _get_user(uow, user_id)
+        delete_avatar(user.id)
+        user = await uow.users.update(user, {"avatar_url": None})
+        await uow.commit()
+        await uow.session.refresh(user)
+        return AdminUserResponse.model_validate(user)
+
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
     user_id: UUID,

@@ -116,6 +116,16 @@ async def notify_friend_accepted(
     )
 
 
+async def disconnect(user_id: bytes) -> None:
+    """Close the user's chat sockets, for when every session is revoked: a
+    socket checks the session only when it connects."""
+    for socket in list(sockets.get(user_id_to_string(user_id), ())):
+        try:
+            await socket.close()
+        except RuntimeError:
+            pass  # already closing
+
+
 async def reset_online_status() -> None:
     """Sockets don't survive a restart: nobody is online until they reconnect."""
     async with async_session_maker() as db:

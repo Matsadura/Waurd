@@ -394,6 +394,26 @@ class TestSessionList:
         members = await redis.smembers(f"user-sessions:{uuid.UUID(bytes=alice.id)}")
         assert session_id not in members
 
+    async def test_a_session_from_before_the_list_joins_it_when_used(
+        self, alice_client, alice, redis
+    ):
+        users_key = f"user-sessions:{uuid.UUID(bytes=alice.id)}"
+        await redis.delete(users_key)  # as if made before the list existed
+        await alice_client.get("/users/me")
+
+        await RedisSessionStore(redis).delete_all_user_sessions(alice.id)
+
+        assert (await alice_client.get("/users/me")).status_code == 401
+
+    async def test_refresh_keeps_the_list_alive(self, alice_client, alice, redis):
+        users_key = f"user-sessions:{uuid.UUID(bytes=alice.id)}"
+        await redis.expire(users_key, 10)
+
+        response = await alice_client.post("/auth/refresh-session")
+
+        assert response.status_code == 204
+        assert await redis.ttl(users_key) > 10
+
 
 class TestLogout:
     async def test_revokes_the_session(self, alice_client, redis):

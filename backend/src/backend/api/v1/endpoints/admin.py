@@ -1,6 +1,10 @@
 from uuid import UUID
 
-from backend.api.dependencies.auth import get_session_store, require_game_master
+from backend.api.dependencies.auth import (
+    get_session_store,
+    require_game_master,
+    sign_out_everywhere,
+)
 from backend.core.avatars import delete_avatar
 from backend.core.exceptions import (
     BadRequestException,
@@ -116,5 +120,5 @@ async def delete_user(
         await uow.users.delete_by_id(user_id.bytes)
         await uow.commit()
 
-    await session_store.invalidate_session(user_id.bytes)
+    await sign_out_everywhere(session_store, user_id.bytes)
     delete_avatar(user_id.bytes)

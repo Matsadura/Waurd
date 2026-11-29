@@ -1,6 +1,11 @@
+import asyncio
 import logging
 
-from backend.api.dependencies.auth import get_password_reset_store, get_session_store
+from backend.api.dependencies.auth import (
+    get_password_reset_store,
+    get_session_store,
+    sign_out_everywhere,
+)
 from backend.core.config import settings
 from backend.core.email import EmailSender, get_email_sender
 from backend.core.exceptions import (
@@ -97,10 +102,15 @@ async def reset_password(
             raise BadRequestException(INVALID_LINK)
 
         await uow.users.update(
-            user, {"password_hash": hash_password(payload.new_password)}
+            user,
+            {
+                "password_hash": await asyncio.to_thread(
+                    hash_password, payload.new_password
+                )
+            },
         )
         await uow.commit()
 
     # Whoever knew the old password must not stay signed in.
-    await session_store.invalidate_session(user.id)
+    await sign_out_everywhere(session_store, user.id)
     return PasswordResetResponse()

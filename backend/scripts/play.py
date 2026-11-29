@@ -88,7 +88,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, help="replay the same match")
     args = parser.parse_args()
 
-    words = load_words(args.words)
+    words = load_words(args.words) if args.words else set(STARTER_WORDS.upper().split())
     match = new_match(args.seed)
     start_turn(match)
 

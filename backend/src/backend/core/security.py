@@ -15,3 +15,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return ph.verify(plain_password, hashed_password)
     except UnknownHashError:
         return False
+
+
+# Checked when the email is unknown, so a wrong email takes as long as a wrong
+# password and the timing doesn't reveal who is registered.
+DUMMY_HASH = hash_password("not-a-real-password")

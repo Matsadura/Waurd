@@ -31,7 +31,9 @@ class Friendship(Base):
 
     __tablename__ = "friendships"
 
-    # Unique constraint ensures User A can only send one friend request to User B at a time
+    # Unique constraint ensures User A can only send one friend request to User B at a time.
+    # The migration also adds uq_friendship_pair, one row per pair in either
+    # direction; it's a MySQL functional index, so it isn't declared here.
     __table_args__ = (
         UniqueConstraint(
             "requester_id", "addressee_id", name="uq_friendship_requester_addressee"

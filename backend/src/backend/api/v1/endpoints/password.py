@@ -36,7 +36,7 @@ router = APIRouter(prefix="/auth/password", tags=["Auth"])
 INVALID_LINK = "This reset link is invalid or has expired. Request a new one."
 
 
-async def _send_reset_link(
+async def send_reset_link(
     sender: EmailSender,
     store: PasswordResetStore,
     user_id: bytes,
@@ -79,7 +79,7 @@ async def forgot_password(
     if user and user.password_hash and await store.claim_send_slot(user.id):
         token = await store.create_token(user.id)
         background_tasks.add_task(
-            _send_reset_link, sender, store, user.id, user.email, token
+            send_reset_link, sender, store, user.id, user.email, token
         )
 
     return PasswordForgotResponse()

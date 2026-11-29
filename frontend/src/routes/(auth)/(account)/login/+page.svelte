@@ -19,7 +19,8 @@
 		['google_failed', 'Google authentication failed. Please try again.'],
 		['email_not_verified', 'Your Google account does not have a verified email.'],
 		['account_exists', 'An account with this email already exists.'],
-		['cooldown', 'A code was sent recently. Wait a minute before trying again.']
+		['cooldown', 'A code was sent recently. Wait a minute before trying again.'],
+		['suspended', 'This account has been suspended by a game master.']
 	]);
 
 	let googleError = $derived.by(() => {

@@ -1,7 +1,7 @@
 pid_file = "/tmp/vault-agent.pid"
 
 vault {
-  address = "https://vault:18200"
+  address = "https://vault:18200" #Address of the Vault server inside the Docker network
   ca_cert = "/vault/certs/ca.crt"
 }
 

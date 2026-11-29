@@ -1,4 +1,3 @@
-
 #!/bin/sh
 set -eu
 
@@ -26,7 +25,6 @@ done < "$SECRET_FILE"
 : "${MYSQL_ROOT_PASSWORD:?Missing MySQL root password}"
 : "${MYSQL_PASSWORD:?Missing MySQL application password}"
 
-echo "Starting MySQL..."
 
 exec /usr/local/bin/docker-entrypoint.sh mysqld
 

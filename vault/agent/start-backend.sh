@@ -1,10 +1,7 @@
-
 #!/bin/sh
 set -eu
 
 SECRET_FILE="/run/waurd-secrets/database.env"
-
-echo "Waiting for Vault secrets..."
 
 until [ -s "$SECRET_FILE" ]; do
     sleep 1
@@ -23,9 +20,9 @@ while IFS='=' read -r name value; do
     esac
 done < "$SECRET_FILE"
 
+#Checks that DB_PASSWORD exists and is not empty
 : "${DB_PASSWORD:?Missing database password}"
 
-echo "Running database migrations..."
 
 exec sh -c 'alembic upgrade head && exec fastapi dev src/backend/main.py --port 8000 --host 0.0.0.0'
 

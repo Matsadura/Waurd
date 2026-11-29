@@ -30,6 +30,7 @@ export function toProfileMatch(match: MatchResponse, userId: string): Match {
 	return {
 		id: match.id,
 		opponent: isPlayer1 ? (match.player2_username ?? 'Unknown opponent') : match.player1_username,
+		opponentId: isPlayer1 ? match.player2_id : match.player1_id,
 		opponentElo,
 		result: match.winner_id === null ? 'draw' : match.winner_id === userId ? 'win' : 'loss',
 		eloChange: before === null || after === null ? null : after - before,

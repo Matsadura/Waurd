@@ -21,6 +21,7 @@
 <Row
 	{href}
 	title={match.opponent}
+	titleHref={match.opponentId ? `/players/${match.opponentId}` : undefined}
 	note={match.opponentElo === null ? undefined : String(match.opponentElo)}
 	subtitle={`${match.mode} · ${match.turns === null ? 'Turns unavailable' : `${match.turns} turns`} · ${match.date}`}
 >

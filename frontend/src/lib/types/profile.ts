@@ -6,6 +6,7 @@ export type MatchResult = 'win' | 'loss' | 'draw'; // // TODO: Confirm whether d
 export type Match = {
 	id: string | number;
 	opponent: string;
+	opponentId: string | null;
 	opponentElo: number | null;
 	result: MatchResult;
 	eloChange: number | null;

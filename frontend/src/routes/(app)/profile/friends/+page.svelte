@@ -78,7 +78,7 @@
 		<ul class="mt-4 divide-y divide-bronze/20">
 			{#each data.friends as friend (friend.id)}
 				<li>
-					<Row title={friend.username}>
+					<Row title={friend.username} titleHref={`/players/${friend.id}`}>
 						{#snippet lead()}
 							<Avatar
 								name={friend.username}

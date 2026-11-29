@@ -6,7 +6,9 @@ import pytest
 from conftest import PASSWORD
 from sqlalchemy import select
 
-from backend.core.security import verify_password
+from backend.api.v1.endpoints import auth as auth_endpoint
+from backend.core.security import DUMMY_HASH, verify_password
+from backend.core.session_store import RedisSessionStore
 from backend.models import OAuthProvider, User
 
 SESSION_TTL = 604800
@@ -285,6 +287,112 @@ class TestLogin:
 
         assert response.status_code == 422
         assert response.json() == {"detail": detail}
+
+
+class TestLoginLockout:
+    async def fail(self, client, email, times):  # type: ignore[no-untyped-def]
+        for _ in range(times):
+            response = await client.post(
+                "/auth/login", json={"email": email, "password": "WrongPassword1!"}
+            )
+            assert response.status_code == 401
+
+    async def test_too_many_wrong_passwords_lock_the_email(self, client, alice):
+        await self.fail(client, alice.email, 10)
+
+        # even the right password waits out the lockout
+        response = await client.post(
+            "/auth/login", json={"email": alice.email, "password": PASSWORD}
+        )
+
+        assert response.status_code == 429
+        assert response.json() == {
+            "detail": "Too many failed sign-in attempts. Try again later."
+        }
+
+    async def test_the_lockout_ends_by_itself(self, client, alice, redis):
+        await self.fail(client, alice.email, 1)
+
+        ttl = await redis.ttl(f"login-failures:{alice.email}")
+
+        assert 0 < ttl <= 900
+
+    async def test_a_success_clears_the_count(self, client, alice):
+        await self.fail(client, alice.email, 9)
+        assert (
+            await client.post(
+                "/auth/login", json={"email": alice.email, "password": PASSWORD}
+            )
+        ).status_code == 200
+
+        await self.fail(client, alice.email, 9)  # 18 in all, none locked out
+
+    async def test_other_emails_are_not_locked(self, client, alice, bob):
+        await self.fail(client, alice.email, 10)
+
+        response = await client.post(
+            "/auth/login", json={"email": bob.email, "password": PASSWORD}
+        )
+
+        assert response.status_code == 200
+
+    async def test_unknown_emails_count_too(self, client):
+        await self.fail(client, "nobody@example.com", 10)
+
+        response = await client.post(
+            "/auth/login",
+            json={"email": "nobody@example.com", "password": PASSWORD},
+        )
+
+        assert response.status_code == 429
+
+
+class TestLoginTiming:
+    async def test_an_unknown_email_still_checks_a_password(
+        self, client, monkeypatch
+    ):
+        """Skipping the slow hash check would answer faster, telling who has
+        an account."""
+        checked: list[str] = []
+        monkeypatch.setattr(
+            auth_endpoint,
+            "verify_password",
+            lambda password, hashed: checked.append(hashed) or False,
+        )
+
+        await client.post(
+            "/auth/login", json={"email": "nobody@example.com", "password": PASSWORD}
+        )
+
+        assert checked == [DUMMY_HASH]
+
+
+class TestSessionList:
+    async def test_signing_out_everywhere_revokes_every_session(
+        self, login_as, alice, redis
+    ):
+        first, second = await login_as(alice), await login_as(alice)
+
+        await RedisSessionStore(redis).delete_all_user_sessions(alice.id)
+
+        assert (await first.get("/users/me")).status_code == 401
+        assert (await second.get("/users/me")).status_code == 401
+        assert await redis.exists(f"user-sessions:{uuid.UUID(bytes=alice.id)}") == 0
+
+    async def test_others_sessions_are_kept(self, login_as, alice, bob, redis):
+        bobs = await login_as(bob)
+
+        await RedisSessionStore(redis).delete_all_user_sessions(alice.id)
+
+        assert (await bobs.get("/users/me")).status_code == 200
+
+    async def test_logout_leaves_the_list(self, alice_client, alice, redis):
+        session_id = alice_client.cookies["session_id"]
+
+        await alice_client.post("/auth/logout")
+
+        members = await redis.smembers(f"user-sessions:{uuid.UUID(bytes=alice.id)}")
+        assert session_id not in members
 
 
 class TestLogout:

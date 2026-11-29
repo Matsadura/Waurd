@@ -2,15 +2,25 @@
 
 import uuid
 
+import pytest
 from conftest import PASSWORD
 from sqlalchemy import delete
 
 from backend.core.config import settings
-from backend.models import Match, MatchStatus, User, UserStats
+from backend.core.session_store import RedisSessionStore
+from backend.models import Match, MatchStatus, OAuthProvider, User, UserStats
+from backend.ws import chat_ws
 
 
 def user_uuid(user: User) -> str:
     return str(uuid.UUID(bytes=user.id))
+
+
+class ClosableSocket:
+    closed = False
+
+    async def close(self) -> None:
+        self.closed = True
 
 
 def update_payload(**overrides):
@@ -148,7 +158,7 @@ class TestUpdateMe:
     async def test_updates_profile(self, alice_client, alice, session_maker):
         response = await alice_client.patch(
             "/users/me",
-            json=update_payload(avatar_url="https://example.com/a.png"),
+            json=update_payload(),
         )
 
         assert response.status_code == 200
@@ -156,7 +166,6 @@ class TestUpdateMe:
         assert body["id"] == user_uuid(alice)
         assert body["username"] == "renamed"
         assert body["email"] == "renamed@example.com"
-        assert body["avatar_url"] == "https://example.com/a.png"
         async with session_maker() as session:
             stored = await session.get(User, alice.id)
         assert stored.username == "renamed"
@@ -245,12 +254,20 @@ class TestUpdateMe:
         assert (await alice_client.get("/users/me")).json()["username"] == "alice"
 
     async def test_partial_update_is_accepted(self, alice_client):
+        response = await alice_client.patch("/users/me", json={"username": "renamed"})
+
+        assert response.status_code == 200
+        assert response.json()["email"] == "alice@example.com"
+
+    async def test_avatar_url_cannot_be_set_directly(self, alice_client):
+        """Uploads go through PUT /me/avatar; a free URL would load any server's
+        image in every viewer's browser."""
         response = await alice_client.patch(
-            "/users/me",
-            json={"avatar_url": "https://example.com/a.png"},
+            "/users/me", json={"avatar_url": "https://tracker.example/x.png"}
         )
 
         assert response.status_code == 200
+        assert response.json()["avatar_url"] is None
 
     async def test_succeeds_while_an_oauth_login_is_in_progress(
         self, alice_client, client, monkeypatch
@@ -325,11 +342,62 @@ class TestUpdateMe:
 
     async def test_new_email_revokes_the_sessions(self, alice_client):
         response = await alice_client.patch(
-            "/users/me", json={"email": "renamed@example.com"}
+            "/users/me",
+            json={"email": "renamed@example.com", "current_password": PASSWORD},
         )
 
         assert response.status_code == 200
         assert (await alice_client.get("/users/me")).status_code == 401
+
+    @pytest.mark.parametrize("current", [None, "WrongPassword1!"])
+    async def test_new_email_needs_the_current_password(
+        self, alice_client, session_maker, alice, current
+    ):
+        """Otherwise a stolen session could move the account to another inbox
+        and reset the password from there."""
+        response = await alice_client.patch(
+            "/users/me",
+            json={"email": "thief@example.com", "current_password": current},
+        )
+
+        assert response.status_code == 400
+        assert response.json() == {"detail": "Current password is incorrect."}
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).email == "alice@example.com"
+
+    async def test_google_only_accounts_change_email_without_one(
+        self, make_user, make_client, redis
+    ):
+        user = await make_user(
+            password_hash=None, oauth_provider=OAuthProvider.GOOGLE, oauth_id="g-1"
+        )
+        google_client = make_client()  # no password to log in with: a session
+        session_id = await RedisSessionStore(redis).create_session(user.id)
+        google_client.cookies.set("session_id", session_id)
+        google_client.cookies.set("csrf_token", "t")
+        google_client.headers["X-CSRF-Token"] = "t"
+
+        response = await google_client.patch(
+            "/users/me", json={"email": "moved@example.com"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["email"] == "moved@example.com"
+
+    async def test_a_new_password_closes_the_chat_sockets(self, alice_client, alice):
+        """The sockets checked the session only when they connected."""
+        socket = ClosableSocket()
+        chat_ws.sockets[str(uuid.UUID(bytes=alice.id))] = {socket}
+        try:
+            response = await alice_client.patch(
+                "/users/me",
+                json={"password": "BrandNewPassw0rd!", "current_password": PASSWORD},
+            )
+        finally:
+            chat_ws.sockets.clear()
+
+        assert response.status_code == 200
+        assert socket.closed
 
 
 class TestGetUserById:

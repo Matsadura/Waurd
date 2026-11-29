@@ -187,10 +187,13 @@ class TestRemove:
 
 
 class TestServe:
-    async def test_external_avatar_redirects(self, alice_client, bob_client, alice):
-        await alice_client.patch(
-            "/users/me", json={"avatar_url": "https://lh3.googleusercontent.com/a/x"}
-        )
+    async def test_external_avatar_redirects(self, bob_client, alice, session_maker):
+        # Google sign-in stores the Google picture's URL
+        async with session_maker() as db:
+            (await db.get(User, alice.id)).avatar_url = (
+                "https://lh3.googleusercontent.com/a/x"
+            )
+            await db.commit()
 
         response = await bob_client.get(f"/users/{uid(alice)}/avatar")
 

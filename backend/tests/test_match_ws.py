@@ -2,6 +2,7 @@
 results, sending, bad messages, arrival, ids, abandoning, the result after the
 end, who starts, the clock and the cast history."""
 
+import asyncio
 import json
 import time
 import uuid
@@ -249,6 +250,49 @@ class TestEnding:
         assert record.winner_id == bob.id
         assert bob_socket.messages[-1]["you_won"] is True  # bob is told
         assert match_id not in match_ws.matches
+
+    async def test_abandon_before_the_first_turn_is_not_rated(
+        self, session_maker, alice, bob, alice_client
+    ) -> None:
+        """Like leaving before the start: no winner and no rating change."""
+        match_id = await active_match(session_maker, alice, bob)
+        match_ws.matches[match_id] = new_match(seed=1)  # alice is in, bob isn't
+        alice_socket = LiveSocket()
+        match_ws.sockets[match_id] = {0: alice_socket}
+
+        response = await alice_client.delete(f"/matchmaking/matches/{match_id}/abandon")
+
+        assert response.status_code == 200
+        async with session_maker() as db:
+            record = await db.get(Match, uuid.UUID(match_id).bytes)
+            stats = await db.get(UserStats, alice.id)
+        assert (record.status, record.winner_id) == (MatchStatus.ABANDONED, None)
+        assert (stats.rating_elo, stats.losses) == (1200, 0)
+        assert alice_socket.messages == [{"type": "MATCH_ABORTED"}]
+        assert match_id not in match_ws.matches
+
+    async def test_the_match_stays_in_memory_until_it_is_saved(
+        self, monkeypatch
+    ) -> None:
+        """Until the save, the row is still ACTIVE: a player reconnecting then
+        must find this match, not start a new one."""
+        saves: list[bool] = []
+
+        async def save(app, match_id, game):  # type: ignore[no-untyped-def]
+            await asyncio.sleep(0)  # let the second end_match run meanwhile
+            saves.append(match_id in match_ws.matches)
+
+        monkeypatch.setattr(match_ws, "save_result", save)
+        game = finished_game()
+        match_ws.matches["m"] = game
+
+        await asyncio.gather(
+            match_ws.end_match(None, "m", game), match_ws.end_match(None, "m", game)
+        )
+
+        assert saves == [True]  # saved once, while still findable
+        assert "m" not in match_ws.matches
+        assert match_ws.ending == set()
 
     async def test_a_restart_abandons_active_matches(
         self, session_maker, redis, alice, bob
@@ -1212,6 +1256,22 @@ class TestSocket:
             assert c.receive_json() == {"type": "STATE", "you_won": True}
             with pytest.raises(WebSocketDisconnect):
                 c.receive_json()
+
+    def test_a_move_after_the_end_is_rejected_plainly(self, client) -> None:  # type: ignore[no-untyped-def]
+        match_id = str(uuid.uuid4())
+        with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
+            a.receive_json()
+            a.receive_json()
+            b.receive_json()
+
+            a.send_json({"type": "RESIGN"})
+            assert a.receive_json()["end_reason"] == "RESIGNATION"
+            a.send_json({"type": "PASS_TURN"})
+
+            assert a.receive_json() == {
+                "type": "ACTION_REJECTED",
+                "reason": "Match is already over.",
+            }
 
     def test_a_move_after_the_time_ran_out_ends_the_match(
         self, client, monkeypatch

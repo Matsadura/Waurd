@@ -3,10 +3,6 @@ set -e
 
 cd "$(dirname "$0")/.."
 
-# AppRole configuration
-ROLE_NAME="waurd-backend"
-CREDENTIALS_FILE="vault/approle.env"
-
 echo "Checking Vault status..."
 
 # Check whether Vault is initialized and unsealed
@@ -18,44 +14,60 @@ if echo "$STATUS" | grep -q "Sealed.*true"; then
 fi
 
 if ! echo "$STATUS" | grep -q "Initialized.*true"; then
-    echo "ERROR: Vault is not initialized."
+    echo "ERROR: Vault is not initialized. Run ./vault/start.sh first."
     exit 1
 fi
 
-# Keep existing credentials to avoid generating a new Secret ID every time
-if [ -s "$CREDENTIALS_FILE" ]; then
-    echo "AppRole credentials already exist."
-    echo "Keeping existing credentials."
-    exit 0
+echo "Vault is ready."
+
+# Enable KV v2 only if it is not already enabled
+echo "Checking KV v2..."
+
+if ! docker compose exec -T vault vault secrets list | grep -q '^kv/'; then
+    echo "Enabling KV v2..."
+    docker compose exec -T vault vault secrets enable -path=kv kv-v2
+else
+    echo "KV v2 is already enabled."
 fi
 
-# Retrieve the Role ID created during Vault configuration
-echo "Retrieving Role ID..."
+# Install or update the Waurd policy
+echo "Installing Waurd policy..."
+
+docker compose exec -T vault vault policy write waurd-policy - \
+    < vault/policies/waurd-policy.hcl
+
+# Enable AppRole authentication only if it is not already enabled
+echo "Checking AppRole..."
+
+if ! docker compose exec -T vault vault auth list | grep -q '^approle/'; then
+    echo "Enabling AppRole..."
+    docker compose exec -T vault vault auth enable approle
+else
+    echo "AppRole is already enabled."
+fi
+
+# Create or update the backend AppRole
+echo "Configuring Waurd backend role..."
+
+docker compose exec -T vault vault write auth/approle/role/waurd-backend \
+    token_policies="waurd-policy" \
+    token_ttl="1h" \
+    token_max_ttl="4h"
 
 ROLE_ID=$(docker compose exec -T vault \
-    vault read -field=role_id "auth/approle/role/$ROLE_NAME/role-id")
-
-# Generate a new Secret ID for the backend
-echo "Generating Secret ID..."
+    vault read -field=role_id auth/approle/role/waurd-backend/role-id)
 
 SECRET_ID=$(docker compose exec -T vault \
-    vault write -field=secret_id -f "auth/approle/role/$ROLE_NAME/secret-id")
-
-# Make sure both credentials generated successfully
-if [ -z "$ROLE_ID" ] || [ -z "$SECRET_ID" ]; then
-    echo "ERROR: Failed to generate AppRole credentials."
-    exit 1
-fi
-
-
-echo "Saving credentials locally..."
+    vault write -f -field=secret_id auth/approle/role/waurd-backend/secret-id)
 
 umask 077
 
 printf 'VAULT_ROLE_ID=%s\nVAULT_SECRET_ID=%s\n' \
-    "$ROLE_ID" "$SECRET_ID" > "$CREDENTIALS_FILE"
+    "$ROLE_ID" "$SECRET_ID" > vault/approle.env
 
-chmod 600 "$CREDENTIALS_FILE"
+unset ROLE_ID SECRET_ID
 
-echo "AppRole credentials generated successfully!"
-echo "Saved in $CREDENTIALS_FILE"
+chmod 600 vault/approle.env
+
+echo "AppRole credentials generated successfully."
+echo "Vault configuration completed successfully!"

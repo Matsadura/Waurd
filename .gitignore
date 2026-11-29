@@ -207,6 +207,7 @@ node_modules/
 vault/secrets.env
 vault/approle.env
 vault/certs/
+vault/.permissions-fixed
 
 # Editor swap files
 *.swp

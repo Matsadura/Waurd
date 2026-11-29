@@ -34,11 +34,6 @@ reset: ## Delete all data (database and Redis) and start fresh
 vault-setup: ## Initialize Vault server and storage
 	bash vault/start.sh
 
-vault-configure: ## Configure Vault, generate AppRole credentials and load secrets
-	bash vault/configure.sh
-	bash vault/setup-approle.sh
-	bash vault/load-secrets.sh
-
 # --- backend ---
 
 logs-back: ## Follow the backend logs

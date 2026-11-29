@@ -12,8 +12,6 @@ if [ ! -f "$SECRETS_FILE" ]; then
     exit 1
 fi
 
-echo "Checking Vault..."
-
 STATUS=$(docker compose exec -T vault vault status 2>&1 || true)
 
 if echo "$STATUS" | grep -q "Sealed.*true"; then
@@ -26,12 +24,9 @@ if ! echo "$STATUS" | grep -q "Initialized.*true"; then
     exit 1
 fi
 
-# Load secrets from the local environment file
-echo "Loading secrets from $SECRETS_FILE..."
-
 set -a #Automatically export new variables.
 source "$SECRETS_FILE" # Load variables from the secrets file.
-set +a #Stop automatically exporting future variables
+set +a #Disables automatic exporting for variables created afterward
 
 # Make sure all required secrets are defined and non-empty
 : "${DB_PASSWORD:?DB_PASSWORD is missing}"
@@ -40,7 +35,6 @@ set +a #Stop automatically exporting future variables
 : "${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is missing}"
 
 # Upload secrets to Vault using the KV v2 engine
-echo "Uploading secrets to Vault..."
 
 docker compose exec -T \
     -e DB_PASSWORD="$DB_PASSWORD" \

@@ -12,13 +12,14 @@
 			level: number;
 			avatarUrl?: string | null;
 			online?: boolean | null;
+			actions?: Snippet;
 		};
 		tabs: { label: string; href: string }[];
 		match?: 'exact' | 'prefix';
 		children: Snippet;
 	};
 
-	let { player, tabs, match = 'exact', children }: Props = $props();
+	let { player, tabs, match = 'exact', actions, children }: Props = $props();
 </script>
 
 <div class="mx-auto w-full max-w-5xl px-3 py-6 font-body text-bone sm:px-4">
@@ -49,6 +50,12 @@
 
 			<Tabs items={tabs} {match} label="Profile sections" class="text-lg" />
 		</header>
+
+		{#if actions}
+			<div class="mt-4 flex flex-wrap items-center gap-2">
+				{@render actions()}
+			</div>
+		{/if}
 
 		<Divider class="my-6" />
 

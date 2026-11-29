@@ -2,6 +2,7 @@ import { PUBLIC_BACKEND_URL } from '$app/env/public';
 import { error, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.ts';
 import type { LayoutServerLoad } from './$types';
+import type { FriendshipStatus } from '#lib/types/profile.ts';
 
 type PublicPlayerResponse = {
 	id: string;
@@ -12,6 +13,10 @@ type PublicPlayerResponse = {
 	xp_into_level: number;
 	xp_for_next_level: number;
 	is_online: boolean | null;
+	friendship: {
+		status: FriendshipStatus;
+		request_id: number | null;
+	} | null;
 	stats: {
 		rating_elo: number;
 		matches_played: number;
@@ -66,6 +71,12 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
 			username: player.username,
 			level: player.level,
 			online: player.is_online,
+			friendship: player.friendship
+				? {
+						status: player.friendship.status,
+						requestId: player.friendship.request_id
+					}
+				: null,
 			avatarUrl: player.avatar_url?.startsWith('/')
 				? `${PUBLIC_BACKEND_URL}${player.avatar_url}`
 				: player.avatar_url,

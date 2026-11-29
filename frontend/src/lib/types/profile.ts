@@ -23,6 +23,13 @@ export type Friend = {
 	lastSeen?: string; // already formatted, like "2 hours ago"
 };
 
+export type FriendshipStatus = 'NONE' | 'FRIENDS' | 'REQUEST_SENT' | 'REQUEST_RECEIVED';
+
+export type Friendship = {
+	status: FriendshipStatus;
+	requestId: number | null;
+};
+
 export type Achievement = {
 	id: string;
 	name: string;

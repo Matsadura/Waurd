@@ -15,6 +15,7 @@ from backend.core.two_factor import TwoFactorStore
 from backend.db.session import get_db
 from backend.models.user import User, UserRole
 from backend.repositories.user import UserRepository
+from backend.ws.chat_ws import disconnect
 
 cookie_scheme = APIKeyCookie(name=settings.SESSION_COOKIE_NAME, auto_error=False)
 
@@ -45,6 +46,12 @@ def get_password_reset_store(
         ttl_seconds=settings.PASSWORD_RESET_TTL_SECONDS,
         cooldown_seconds=settings.PASSWORD_RESET_COOLDOWN_SECONDS,
     )
+
+
+async def sign_out_everywhere(store: RedisSessionStore, user_id: bytes) -> None:
+    """Revoke all the user's sessions and close their open chat sockets."""
+    await store.delete_all_user_sessions(user_id)
+    await disconnect(user_id)
 
 
 async def get_current_user(

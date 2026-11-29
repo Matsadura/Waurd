@@ -119,6 +119,18 @@ Game masters can also view any user's profile, stats and matches, and manage use
 
 Game masters cannot change their own role or delete their own account here, so there is always at least one game master.
 
+Moderation and support, all under `/api/v1/admin`:
+
+- `GET /admin/users` also filters by `role`, `provider`, `online` and `suspended`, and sorts with `sort=newest|oldest|username|last_seen`. `GET /admin/users/{id}` adds `login_failures` and `login_locked`.
+- `POST /admin/users/{id}/suspension` with `{reason, days}` blocks sign-in for 1 to 3650 days, or until lifted when `days` is left out, and signs the player out. The player sees the end date and the reason when they try to sign in (`403`); Google sign-in redirects with `?google_error=suspended`. `DELETE` on the same path lifts it.
+- `POST /admin/users/{id}/sign-out` ends every session. `DELETE /admin/users/{id}/login-lockout` clears the wrong-password count. `POST /admin/users/{id}/password-reset` emails the reset link (password accounts only, once a minute). `DELETE /admin/users/{id}/two-factor` turns 2FA off.
+- `GET /admin/stats` gives the dashboard counts.
+- `GET /admin/matches?status=ACTIVE&user_id=` lists matches, oldest first, with `live` when the game runs on this server. `POST /admin/matches/{id}/end` ends an active match with no winner and no Elo change; open game sockets get `MATCH_ABORTED`.
+- `GET /admin/chat?channel=&user_id=&q=` lists messages, newest first. `DELETE /admin/chat/{id}` deletes one and sends `{"type": "CHAT_DELETED", "id", "channel"}` to the open chats that showed it.
+- `GET /admin/audit?target_id=` is the audit log: every change above, with who did it, to whom, and the details. Names are copied, so entries stay readable after an account is renamed or deleted.
+
+Game masters cannot suspend themselves.
+
 ## Avatars
 
 - `PUT /users/me/avatar` uploads a PNG, JPEG, WebP or GIF of up to 2 MB as multipart form field `file`. The type is checked from the file's contents, not its name.

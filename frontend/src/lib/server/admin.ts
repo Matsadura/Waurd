@@ -17,6 +17,14 @@ export type AdminUserResponse = {
 	level: number;
 	created_at: string;
 	updated_at: string;
+	suspended_until: string | null;
+	suspension_reason: string | null;
+};
+
+// GET /admin/users/{id} adds the sign-in lockout
+export type AdminUserDetailResponse = AdminUserResponse & {
+	login_failures: number;
+	login_locked: boolean;
 };
 
 export type AdminUser = {
@@ -33,18 +41,38 @@ export type AdminUser = {
 	lastSeen?: string;
 	level: number;
 	joined: string;
+	suspended: boolean;
+	suspendedUntil?: string; // "until Dec 3, 2026" or "until lifted"
+	suspensionReason?: string;
 };
 
-function formatDate(value: string): string {
-	return new Date(value).toLocaleDateString('en-US', {
+// The backend sends naive UTC times
+function utc(value: string): Date {
+	return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+}
+
+export function formatDate(value: string): string {
+	return utc(value).toLocaleDateString('en-US', {
 		month: 'short',
 		day: 'numeric',
 		year: 'numeric'
 	});
 }
 
-function timeAgo(value: string): string {
-	const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
+export function formatDateTime(value: string): string {
+	return utc(value).toLocaleString('en-US', {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: 'UTC',
+		timeZoneName: 'short'
+	});
+}
+
+export function timeAgo(value: string): string {
+	const minutes = Math.max(0, Math.floor((Date.now() - utc(value).getTime()) / 60000));
 
 	if (minutes < 1) return 'just now';
 	if (minutes < 60) return `${minutes} min ago`;
@@ -72,8 +100,167 @@ export function toAdminUser(user: AdminUserResponse): AdminUser {
 		online: user.is_online,
 		lastSeen: user.last_seen_at ? timeAgo(user.last_seen_at) : undefined,
 		level: user.level,
-		joined: formatDate(user.created_at)
+		joined: formatDate(user.created_at),
+		...suspension(user)
 	};
+}
+
+function suspension(user: AdminUserResponse) {
+	if (!user.suspended_until || utc(user.suspended_until).getTime() <= Date.now()) {
+		return { suspended: false };
+	}
+
+	return {
+		suspended: true,
+		suspendedUntil: user.suspended_until.startsWith('9999')
+			? 'until lifted'
+			: `until ${formatDateTime(user.suspended_until)}`,
+		suspensionReason: user.suspension_reason ?? undefined
+	};
+}
+
+// GET /admin/audit
+export type AdminActionResponse = {
+	id: number;
+	admin_id: string | null;
+	admin_username: string;
+	target_id: string | null;
+	target_username: string | null;
+	action: string;
+	details: Record<string, unknown> | null;
+	created_at: string;
+};
+
+export type AuditEntry = {
+	id: number;
+	admin: string;
+	targetId?: string;
+	target?: string;
+	summary: string;
+	note?: string;
+	when: string;
+	ago: string;
+};
+
+const ACTION_WORDS: Record<string, string> = {
+	UPDATE_USER: 'edited',
+	SET_ROLE: 'changed the role of',
+	REMOVE_AVATAR: 'removed the avatar of',
+	DELETE_USER: 'deleted',
+	SUSPEND: 'suspended',
+	LIFT_SUSPENSION: 'lifted the suspension of',
+	SIGN_OUT: 'signed out',
+	CLEAR_LOCKOUT: 'cleared the sign-in lockout of',
+	PASSWORD_RESET: 'sent a password reset to',
+	DISABLE_2FA: 'turned off two-factor for',
+	END_MATCH: 'ended a match',
+	DELETE_MESSAGE: 'deleted a message by'
+};
+
+function auditNote(action: string, details: Record<string, unknown>): string | undefined {
+	switch (action) {
+		case 'UPDATE_USER':
+			return Object.entries(details)
+				.map(([field, value]) => `${field}: ${value}`)
+				.join(', ');
+		case 'SET_ROLE':
+			return details.role === 'GAME_MASTER' ? 'now a game master' : 'now a regular player';
+		case 'SUSPEND':
+			return `${details.days ? `${details.days} days` : 'until lifted'}: ${details.reason}`;
+		case 'END_MATCH':
+			return Array.isArray(details.players) ? details.players.join(' vs ') : undefined;
+		case 'DELETE_MESSAGE':
+			return `"${details.text}"`;
+		default:
+			return undefined;
+	}
+}
+
+export function toAuditEntry(entry: AdminActionResponse): AuditEntry {
+	return {
+		id: entry.id,
+		admin: entry.admin_username,
+		// a deleted player has no page to link to
+		targetId: entry.action === 'DELETE_USER' ? undefined : (entry.target_id ?? undefined),
+		target: entry.target_username ?? undefined,
+		summary: ACTION_WORDS[entry.action] ?? entry.action.toLowerCase().replaceAll('_', ' '),
+		note: entry.details ? auditNote(entry.action, entry.details) : undefined,
+		when: formatDateTime(entry.created_at),
+		ago: timeAgo(entry.created_at)
+	};
+}
+
+// GET /admin/matches
+export type AdminMatchResponse = {
+	id: string;
+	status: string;
+	player1_id: string;
+	player1_username: string;
+	player2_id: string | null;
+	player2_username: string | null;
+	time_control_seconds: number;
+	created_at: string;
+	started_at: string | null;
+	live: boolean;
+	turn: number | null;
+};
+
+export type LiveMatch = {
+	id: string;
+	players: string;
+	mode: string;
+	started: string;
+	live: boolean;
+	turn: number | null;
+};
+
+export function toLiveMatch(match: AdminMatchResponse): LiveMatch {
+	const seconds = match.time_control_seconds;
+
+	return {
+		id: match.id,
+		players: `${match.player1_username} vs ${match.player2_username ?? '...'}`,
+		mode: seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`,
+		started: timeAgo(match.started_at ?? match.created_at),
+		live: match.live,
+		turn: match.turn
+	};
+}
+
+// Reads a page number from ?page=, 1 when missing or invalid
+export function pageParam(url: URL): number {
+	const requested = Number(url.searchParams.get('page') ?? 1);
+
+	return Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
+}
+
+// Loads one admin list, or stops with an error page
+export async function adminGet<T>(
+	fetch: typeof globalThis.fetch,
+	path: string,
+	what: string
+): Promise<T> {
+	let response: Response;
+
+	try {
+		response = await fetch(api(path));
+	} catch {
+		error(502, 'Cannot connect to the backend.');
+	}
+
+	if (response.status === 401) {
+		redirect(303, '/login');
+	}
+
+	if (response.status === 403) {
+		error(404, 'Not found');
+	}
+
+	if (!response.ok) {
+		error(502, `Could not retrieve ${what}.`);
+	}
+
+	return response.json();
 }
 
 // The admin pages exist only for game masters: everyone else gets a plain 404,

@@ -23,6 +23,7 @@ from backend.core.exceptions import (
 )
 from backend.core.security import DUMMY_HASH, hash_password, verify_password
 from backend.core.session_store import RedisSessionStore
+from backend.core.suspension import ensure_not_suspended, is_suspended
 from backend.core.two_factor import TwoFactorStore
 from backend.db.session import get_db
 from backend.db.uow import UnitOfWork
@@ -111,6 +112,8 @@ async def login(
         await redis.expire(failures_key, settings.LOGIN_LOCKOUT_SECONDS, nx=True)
         raise UnauthorizedException("Invalid email or password")
     await redis.delete(failures_key)
+    # only after the password checks out, so this can't probe who is suspended
+    ensure_not_suspended(user)
 
     if user.two_factor_enabled:
         token, body = await start_login_challenge(user, two_factor_store, email_sender)
@@ -246,6 +249,9 @@ async def google_callback(
             )
         await uow.commit()
         await uow.session.refresh(user)
+
+    if is_suspended(user):
+        return _google_error("suspended")
 
     if user.two_factor_enabled:
         # The frontend sees ?two_factor=required and asks for the emailed code.

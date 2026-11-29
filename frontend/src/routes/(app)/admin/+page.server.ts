@@ -1,71 +1,74 @@
-import { error, redirect } from '@sveltejs/kit';
-import { api } from '#lib/server/api.ts';
-import { toAdminUser, type AdminUserResponse } from '#lib/server/admin.ts';
-import type { PageServerLoad } from './$types';
+import { fail } from '@sveltejs/kit';
+import { CSRF_COOKIE } from '#lib/server/api.ts';
+import {
+	adminGet,
+	adminRequest,
+	requireGameMaster,
+	toAuditEntry,
+	toLiveMatch,
+	UUID_PATTERN,
+	type AdminActionResponse,
+	type AdminMatchResponse
+} from '#lib/server/admin.ts';
+import type { Actions, PageServerLoad } from './$types';
 
-const PAGE_SIZE = 10;
+type StatsResponse = {
+	players: number;
+	online: number;
+	game_masters: number;
+	suspended: number;
+	live_matches: number;
+	matches_today: number;
+	new_players_week: number;
+};
 
-export const load: PageServerLoad = async ({ fetch, parent, url }) => {
+export const load: PageServerLoad = async ({ fetch, parent }) => {
 	await parent();
 
-	const query = (url.searchParams.get('q') ?? '').trim();
-
-	if (query.length > 255) {
-		error(400, 'Search must be at most 255 characters.');
-	}
-
-	const requestedPage = Number(url.searchParams.get('page') ?? 1);
-	const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-
-	const params = new URLSearchParams({
-		limit: String(PAGE_SIZE),
-		offset: String((page - 1) * PAGE_SIZE)
-	});
-
-	if (query) {
-		params.set('q', query);
-	}
-
-	let response: Response;
-
-	try {
-		response = await fetch(api(`/admin/users?${params.toString()}`));
-	} catch {
-		error(502, 'Cannot connect to the backend.');
-	}
-
-	if (response.status === 401) {
-		redirect(303, '/login');
-	}
-
-	if (response.status === 403) {
-		error(404, 'Not found');
-	}
-
-	if (!response.ok) {
-		error(502, 'Could not retrieve the users.');
-	}
-
-	const result: { users: AdminUserResponse[]; total: number } = await response.json();
-	const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-
-	// redirects to the last valid page
-	if (page > pages) {
-		const redirectParams = new URLSearchParams({ page: String(pages) });
-
-		if (query) {
-			redirectParams.set('q', query);
-		}
-
-		redirect(302, `/admin?${redirectParams.toString()}`);
-	}
+	const [stats, matches, audit] = await Promise.all([
+		adminGet<StatsResponse>(fetch, '/admin/stats', 'the overview'),
+		adminGet<{ matches: AdminMatchResponse[]; total: number }>(
+			fetch,
+			'/admin/matches?status=ACTIVE&limit=20',
+			'the live matches'
+		),
+		adminGet<{ actions: AdminActionResponse[] }>(fetch, '/admin/audit?limit=5', 'the audit log')
+	]);
 
 	return {
-		users: result.users.map(toAdminUser),
-		total: result.total,
-		page,
-		pages,
-		query,
-		deleted: url.searchParams.get('deleted')
+		stats,
+		matches: matches.matches.map(toLiveMatch),
+		moreMatches: matches.total - matches.matches.length,
+		recent: audit.actions.map(toAuditEntry)
 	};
 };
+
+export const actions = {
+	endMatch: async ({ request, fetch, cookies, locals, url }) => {
+		requireGameMaster(locals.user, url.pathname);
+		const section = 'matches';
+
+		if (!cookies.get(CSRF_COOKIE)) {
+			return fail(403, { section, error: 'CSRF token missing. Please log in again.' });
+		}
+
+		const matchId = String((await request.formData()).get('matchId') ?? '');
+
+		if (!UUID_PATTERN.test(matchId)) {
+			return fail(400, { section, error: 'Invalid match.' });
+		}
+
+		const outcome = await adminRequest(
+			fetch,
+			`/admin/matches/${matchId}/end`,
+			{ method: 'POST' },
+			'Could not end the match. Please try again.'
+		);
+
+		if (outcome.error) {
+			return fail(outcome.status, { section, error: outcome.error });
+		}
+
+		return { section, error: null, message: 'Match ended. Both players can queue again.' };
+	}
+} satisfies Actions;

@@ -16,6 +16,7 @@ pytest.importorskip(
 from sqlalchemy import func, select
 
 from backend.models import Friendship, FriendshipStatus, User, UserRole, UserStats
+from backend.core.config import settings
 
 GM_ONLY = "Game master role required"
 
@@ -73,6 +74,7 @@ class TestAccess:
         ("get", "/admin/users/{id}", None),
         ("patch", "/admin/users/{id}", {"username": "hacked"}),
         ("delete", "/admin/users/{id}", None),
+        ("delete", "/admin/users/{id}/avatar", None),
     )
 
     @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
@@ -372,6 +374,47 @@ class TestDeleteUser:
 
     async def test_unknown_user(self, gm_client):
         response = await gm_client.delete(f"/admin/users/{uuid.uuid4()}")
+
+        assert response.status_code == 404
+
+
+class TestRemoveAvatar:
+    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+    @pytest.fixture(autouse=True)
+    def media_dir(self, tmp_path, monkeypatch):
+        path = tmp_path / "media"
+        monkeypatch.setattr(settings, "MEDIA_DIR", str(path))
+        return path
+
+    async def test_removes_an_uploaded_avatar(
+        self, gm_client, alice_client, alice, media_dir
+    ):
+        await alice_client.put(
+            "/users/me/avatar", files={"file": ("a.png", self.PNG, "image/png")}
+        )
+        assert list((media_dir / "avatars").iterdir())
+
+        response = await gm_client.delete(f"/admin/users/{uid(alice)}/avatar")
+
+        assert response.status_code == 200
+        assert response.json()["avatar_url"] is None
+        assert not list((media_dir / "avatars").iterdir())
+        assert (await alice_client.get("/users/me")).json()["avatar_url"] is None
+
+    async def test_removes_an_external_avatar(self, gm_client, alice, session_maker):
+        async with session_maker() as session:
+            (await session.get(User, alice.id)).avatar_url = "https://example.com/a.png"
+            await session.commit()
+
+        response = await gm_client.delete(f"/admin/users/{uid(alice)}/avatar")
+
+        assert response.json()["avatar_url"] is None
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).avatar_url is None
+
+    async def test_unknown_user(self, gm_client):
+        response = await gm_client.delete(f"/admin/users/{uuid.uuid4()}/avatar")
 
         assert response.status_code == 404
 

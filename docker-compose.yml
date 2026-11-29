@@ -26,6 +26,10 @@ services:
       - DB_PASSWORD=${DB_USER_PASSWORD:-app_password}
       - DB_NAME=${DB_NAME:-app_db}
       - REDIS_URL=redis://redis:6379
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://127.0.0.1:12201"
     depends_on:
       db:
         condition: service_healthy
@@ -41,8 +45,6 @@ services:
       MYSQL_DATABASE: ${DB_NAME:-app_db}
       MYSQL_USER: ${DB_USER:-app_user}
       MYSQL_PASSWORD: ${DB_USER_PASSWORD:-app_password}
-    ports:
-      - '3306:3306'
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -56,8 +58,6 @@ services:
     image: redis:latest
     container_name: redis-container
     restart: always
-    ports:
-      - '6379:6379'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -99,6 +99,19 @@ services:
     networks:
       - elastic
 
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.2.0
+    restart: unless-stopped
+    environment:
+      LS_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "127.0.0.1:12201:12201/udp"
+    volumes:
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - elastic
 volumes:
   redis_data:
     driver: local

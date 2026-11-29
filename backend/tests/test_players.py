@@ -68,6 +68,7 @@ class TestPlayerProfile:
             "xp_for_next_level",
             "is_online",
             "last_seen_at",
+            "friendship",
             "stats",
             "achievements",
         }
@@ -220,6 +221,65 @@ class TestPlayerProfile:
 
     async def test_requires_authentication(self, client, bob) -> None:
         assert (await client.get(f"/players/{uid(bob)}")).status_code == 401
+
+
+class TestProfileFriendship:
+    async def test_strangers(self, alice_client, bob) -> None:
+        body = (await alice_client.get(f"/players/{uid(bob)}")).json()
+
+        assert body["friendship"] == {"status": "NONE", "request_id": None}
+
+    async def test_friends(self, alice_client, alice, bob, make_friendship) -> None:
+        await make_friendship(bob, alice, FriendshipStatus.ACCEPTED)
+
+        body = (await alice_client.get(f"/players/{uid(bob)}")).json()
+
+        assert body["friendship"] == {"status": "FRIENDS", "request_id": None}
+
+    async def test_a_request_you_sent(
+        self, alice_client, alice, bob, make_friendship
+    ) -> None:
+        request = await make_friendship(alice, bob, FriendshipStatus.PENDING)
+
+        body = (await alice_client.get(f"/players/{uid(bob)}")).json()
+
+        assert body["friendship"] == {
+            "status": "REQUEST_SENT",
+            "request_id": request.id,
+        }
+
+    async def test_a_request_you_received(
+        self, alice_client, alice, bob, make_friendship
+    ) -> None:
+        request = await make_friendship(bob, alice, FriendshipStatus.PENDING)
+
+        body = (await alice_client.get(f"/players/{uid(bob)}")).json()
+
+        assert body["friendship"] == {
+            "status": "REQUEST_RECEIVED",
+            "request_id": request.id,
+        }
+
+    async def test_the_request_id_accepts_the_request(
+        self, alice_client, alice, bob, make_friendship
+    ) -> None:
+        await make_friendship(bob, alice, FriendshipStatus.PENDING)
+        request_id = (await alice_client.get(f"/players/{uid(bob)}")).json()[
+            "friendship"
+        ]["request_id"]
+
+        response = await alice_client.patch(
+            f"/friends/requests/{request_id}", json={"action": "ACCEPTED"}
+        )
+
+        assert response.status_code == 200
+        body = (await alice_client.get(f"/players/{uid(bob)}")).json()
+        assert body["friendship"]["status"] == "FRIENDS"
+
+    async def test_your_own_profile_has_none(self, alice_client, alice) -> None:
+        body = (await alice_client.get(f"/players/{uid(alice)}")).json()
+
+        assert body["friendship"] is None
 
 
 class TestPlayerMatches:

@@ -6,7 +6,7 @@ services:
     volumes:
       - ./frontend:/frontend_inside_container
     environment:
-      - BACKEND_URL=http://backend:8000
+      - BACKEND_URL=http://waf:8080
       - PUBLIC_BACKEND_URL=http://localhost:8000
 
   backend:
@@ -15,8 +15,8 @@ services:
       dockerfile: Dockerfile
     container_name: backend-container
     restart: always
-    ports:
-      - '8000:8000'
+    expose:
+      - '8000'
     volumes:
       - ./backend:/app
       - /app/.venv
@@ -72,6 +72,22 @@ services:
     restart: always
     ports:
       - '8080:8080'
+  
+  waf:
+    image: owasp/modsecurity-crs:nginx
+    container_name: waf-container
+    restart: unless-stopped
+    ports:
+      - "8000:8080"
+    environment:
+      BACKEND: http://backend:8000
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: "On"
+      BLOCKING_PARANOIA: "2"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+    depends_on:
+      - backend
 
 volumes:
   redis_data:

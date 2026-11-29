@@ -15,39 +15,33 @@
 		label: string;
 		subtitle: string;
 		valueColumn: string;
-		unit: (value: number) => string;
 	};
 
 	const boardMeta: Record<LeaderboardFilter, BoardMeta> = {
 		elo: {
 			label: 'Elo',
 			subtitle: 'Duelists ranked by competitive Elo rating.',
-			valueColumn: 'Elo',
-			unit: () => 'Elo'
+			valueColumn: 'Elo'
 		},
 		damage: {
 			label: 'Damage',
 			subtitle: 'Lifetime damage dealt across finished duels.',
-			valueColumn: 'Damage',
-			unit: () => 'dmg'
+			valueColumn: 'Damage'
 		},
 		words: {
 			label: 'Words',
 			subtitle: 'Highest-scoring words cast in finished duels.',
-			valueColumn: 'Score',
-			unit: () => 'dmg'
+			valueColumn: 'Score'
 		},
 		win_streak: {
 			label: 'Win Streak',
 			subtitle: 'Longest consecutive victory streaks.',
-			valueColumn: 'Best Streak',
-			unit: (n) => (n === 1 ? 'win' : 'wins')
+			valueColumn: 'Best Streak'
 		},
 		heal: {
 			label: 'Heal',
 			subtitle: 'Most health restored by a single cast.',
-			valueColumn: 'Best Heal',
-			unit: () => 'HP'
+			valueColumn: 'Best Heal'
 		}
 	};
 
@@ -138,18 +132,18 @@
 				<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
 					{#each data.wordItems as entry (`${entry.match_id}-${entry.rank}`)}
 						{@const isCurrentUser = entry.user_id === data.currentUserId}
-						<li class={['row group', isCurrentUser && 'bg-bronze/10']}>
+						<li class={['row group py-2', isCurrentUser && 'bg-bronze/10']}>
 							<span class="flex w-10 shrink-0 items-center justify-center">
 								<RankTrophy rank={entry.rank} />
 							</span>
 
 							<span class="min-w-0 flex-1">
 								<span
-									class="block truncate font-display text-xl tracking-wide text-bone uppercase sm:text-2xl"
+									class="block truncate font-display text-lg leading-tight tracking-wide text-bone uppercase sm:text-xl"
 								>
 									{entry.word}
 								</span>
-								<span class="row-sub block truncate text-base italic">
+								<span class="row-sub block truncate text-sm leading-tight italic">
 									Cast by {entry.username}{#if isCurrentUser}
 										<span> (you)</span>
 									{/if}{#if entry.playedAt}
@@ -158,16 +152,13 @@
 								</span>
 							</span>
 
-							<span class="shrink-0 text-right tabular-nums">
-								<span
-									class={[
-										'block text-xl group-hover:text-bone sm:text-2xl',
-										entry.rank === 1 ? 'text-warning-light' : 'text-bone'
-									]}
-								>
-									{formatNumber(entry.score)}
-								</span>
-								<span class="row-note block text-sm">{meta.unit(entry.score)}</span>
+							<span
+								class={[
+									'shrink-0 text-right text-lg tabular-nums group-hover:text-bone sm:text-xl',
+									entry.rank === 1 ? 'text-warning-light' : 'text-bone'
+								]}
+							>
+								{formatNumber(entry.score)}
 							</span>
 						</li>
 					{/each}
@@ -176,42 +167,39 @@
 				<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
 					{#each data.playerItems as entry (entry.user_id)}
 						{@const isCurrentUser = entry.user_id === data.currentUserId}
-						<li class={['row group', isCurrentUser && 'bg-bronze/10']}>
+						<li class={['row group py-2', isCurrentUser && 'bg-bronze/10']}>
 							<span class="flex w-10 shrink-0 items-center justify-center">
 								<RankTrophy rank={entry.rank} />
 							</span>
 
-							<div class="flex min-w-0 flex-1 items-center gap-4">
+							<div class="flex min-w-0 flex-1 items-center gap-3.5">
 								<Avatar
 									name={entry.username}
 									src={entry.avatarUrl ?? undefined}
 									alt=""
-									class="size-10 text-xl"
+									class="size-8 text-lg"
 								/>
 								<span class="min-w-0">
-									<span class="block truncate text-xl sm:text-2xl">
+									<span class="block truncate text-lg leading-tight sm:text-xl">
 										{entry.username}
 										{#if isCurrentUser}
-											<span class="row-note text-base">(you)</span>
+											<span class="row-note text-sm">(you)</span>
 										{/if}
 									</span>
-									<span class="row-sub block text-base italic">
+									<span class="row-sub block text-sm leading-tight italic">
 										{entry.matches_played}
 										{entry.matches_played === 1 ? 'duel' : 'duels'}
 									</span>
 								</span>
 							</div>
 
-							<span class="shrink-0 text-right tabular-nums">
-								<span
-									class={[
-										'block text-xl group-hover:text-bone sm:text-2xl',
-										entry.rank === 1 ? 'text-warning-light' : 'text-bone'
-									]}
-								>
-									{formatNumber(entry.value)}
-								</span>
-								<span class="row-note block text-sm">{meta.unit(entry.value)}</span>
+							<span
+								class={[
+									'shrink-0 text-right text-lg tabular-nums group-hover:text-bone sm:text-xl',
+									entry.rank === 1 ? 'text-warning-light' : 'text-bone'
+								]}
+							>
+								{formatNumber(entry.value)}
 							</span>
 						</li>
 					{/each}

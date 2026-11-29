@@ -50,9 +50,11 @@ class RedisSessionStore:
         if not data:
             return None
 
-        # Extend lease on active access; the user's list lives as long
+        # Extend lease on active access; the user's list lives as long. The
+        # sadd also adds sessions made before the list existed.
         session = json.loads(data)
         await self.redis.expire(self._key(session_id), self.ttl)
+        await self.redis.sadd(self._user_key(session["user_id"]), session_id)
         await self.redis.expire(self._user_key(session["user_id"]), self.ttl)
         return session
 
@@ -85,4 +87,4 @@ class RedisSessionStore:
 
     async def refresh_session(self, session_id: str) -> bool:
         """Refresh the TTL and report whether the session still exists."""
-        return bool(await self.redis.expire(self._key(session_id), self.ttl))
+        return await self.get_session(session_id) is not None

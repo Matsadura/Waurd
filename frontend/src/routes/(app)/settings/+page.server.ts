@@ -145,7 +145,11 @@ export const actions = {
 		}
 
 		// Only send what changed, so nobody is signed out for nothing
-		const changes: { username?: string; email?: string } = {};
+		const changes: {
+			username?: string;
+			email?: string;
+			current_password?: string;
+		} = {};
 		let current: Response;
 
 		try {
@@ -170,14 +174,30 @@ export const actions = {
 			});
 		}
 
-		const me: { username: string; email: string } = await current.json();
+		const me: {
+			username: string;
+			email: string;
+			has_password: boolean;
+		} = await current.json();
 
 		if (me?.username !== result.output.username) {
 			changes.username = result.output.username;
 		}
 
-		if (me?.email !== result.output.email) {
+		if (me.email !== result.output.email) {
 			changes.email = result.output.email;
+			if (me.has_password) {
+				const currentPassword = String(data.get('current-password') ?? '');
+
+				if (!currentPassword) {
+					return fail(400, {
+						section,
+						error: 'Enter your current password to change your email.',
+						values
+					});
+				}
+				changes.current_password = currentPassword;
+			}
 		}
 
 		// Object.keys(changes) lists property names, an empty object has 0 keys,

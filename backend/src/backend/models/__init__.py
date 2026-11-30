@@ -9,6 +9,7 @@ from backend.models.match import (
     MatchEndReason,
     MatchStatus,
 )
+from backend.models.notification import Notification, NotificationKind
 from backend.models.perk import ModificationType, Perk, Rarity, TargetGlyphType
 from backend.models.user import OAuthProvider, User, UserRole
 from backend.models.user_achievements import UserAchievement
@@ -28,6 +29,8 @@ __all__ = [
     "MatchEndReason",
     "MatchStatus",
     "ModificationType",
+    "Notification",
+    "NotificationKind",
     "OAuthProvider",
     "Perk",
     "Rarity",

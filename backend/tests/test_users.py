@@ -1,6 +1,7 @@
 """Tests for the /users endpoints."""
 
 import uuid
+from datetime import datetime
 
 import pytest
 from conftest import PASSWORD
@@ -585,6 +586,37 @@ class TestGetUserMatches:
         assert everything["total"] == 3
         assert finished["total"] == 2
         assert [i["status"] for i in finished["items"]] == ["FINISHED", "FINISHED"]
+
+    async def test_same_second_matches_page_without_repeats(
+        self, alice_client, alice, bob, session_maker
+    ):
+        # created_at has one-second precision; ties must not shuffle between pages
+        same_second = datetime(2026, 11, 30, 10, 0, 0)
+        ids = [uuid.UUID(int=n) for n in range(1, 8)]
+        async with session_maker() as session:
+            for match_id in ids:
+                session.add(
+                    Match(
+                        id=match_id.bytes,
+                        player1_id=alice.id,
+                        player2_id=bob.id,
+                        time_control_seconds=300,
+                        status=MatchStatus.FINISHED,
+                        created_at=same_second,
+                    )
+                )
+            await session.commit()
+
+        seen = []
+        for page in (1, 2, 3):
+            body = (
+                await alice_client.get(
+                    f"/users/{user_uuid(alice)}/matches?page={page}&size=3"
+                )
+            ).json()
+            seen += [item["id"] for item in body["items"]]
+
+        assert seen == [str(i) for i in reversed(ids)]
 
     async def test_unknown_status_is_rejected(self, alice_client, alice):
         response = await alice_client.get(

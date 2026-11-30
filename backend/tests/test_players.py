@@ -313,6 +313,35 @@ class TestPlayerMatches:
 
         assert (body["total"], body["pages"], len(body["items"])) == (2, 2, 1)
 
+    async def test_same_second_matches_page_without_repeats(
+        self, alice_client, bob, carol, session_maker
+    ) -> None:
+        async with session_maker() as db:
+            for n in range(1, 8):
+                db.add(
+                    Match(
+                        id=uuid.UUID(int=n).bytes,
+                        player1_id=bob.id,
+                        player2_id=carol.id,
+                        time_control_seconds=300,
+                        status=MatchStatus.FINISHED,
+                        winner_id=bob.id,
+                        created_at=datetime(2026, 11, 30, 10, 0, 0),
+                    )
+                )
+            await db.commit()
+
+        seen = []
+        for page in (1, 2, 3):
+            body = (
+                await alice_client.get(
+                    f"/players/{uid(bob)}/matches?page={page}&size=3"
+                )
+            ).json()
+            seen += [item["id"] for item in body["items"]]
+
+        assert seen == [str(uuid.UUID(int=n)) for n in range(7, 0, -1)]
+
     async def test_a_block_hides_the_matches_too(
         self, alice_client, alice, bob, make_friendship
     ) -> None:

@@ -1,6 +1,7 @@
 """Tests for the /friends endpoints."""
 
 import uuid
+from datetime import datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -221,6 +222,34 @@ class TestListPendingRequests:
         assert incoming.status_code == 200
         assert incoming.json()["items"] == []
         assert outgoing.json()["items"] == []
+
+    async def test_same_second_requests_page_without_repeats(
+        self, alice_client, alice, make_user, session_maker
+    ):
+        senders = [await make_user(username=f"sender{n}") for n in range(5)]
+        async with session_maker() as session:
+            for sender in senders:
+                session.add(
+                    Friendship(
+                        requester_id=sender.id,
+                        addressee_id=alice.id,
+                        status=FriendshipStatus.PENDING,
+                        created_at=datetime(2026, 11, 30, 10, 0, 0),
+                    )
+                )
+            await session.commit()
+            ids = sorted(
+                (await session.scalars(select(Friendship.id))).all(), reverse=True
+            )
+
+        seen = []
+        for page in (1, 2, 3):
+            body = (
+                await alice_client.get(f"/friends/requests?page={page}&size=2")
+            ).json()
+            seen += [item["request_id"] for item in body["items"]]
+
+        assert seen == ids
 
     async def test_separates_incoming_and_outgoing(
         self, alice_client, alice, bob, carol, make_friendship

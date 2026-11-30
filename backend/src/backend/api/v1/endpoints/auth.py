@@ -1,3 +1,4 @@
+import asyncio
 import re
 import secrets
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -6,6 +7,7 @@ import httpx
 from backend.api.cookies import set_session_cookies, set_two_factor_cookie
 from backend.api.dependencies.auth import (
     cookie_scheme,
+    get_redis,
     get_session_store,
     get_two_factor_store,
     verify_csrf,
@@ -19,8 +21,9 @@ from backend.core.exceptions import (
     UnauthorizedException,
     UserAlreadyExistsException,
 )
-from backend.core.security import hash_password, verify_password
+from backend.core.security import DUMMY_HASH, hash_password, verify_password
 from backend.core.session_store import RedisSessionStore
+from backend.core.suspension import ensure_not_suspended, is_suspended
 from backend.core.two_factor import TwoFactorStore
 from backend.db.session import get_db
 from backend.db.uow import UnitOfWork
@@ -30,6 +33,7 @@ from backend.repositories.user import UserRepository
 from backend.schemas.auth import LoginRequest
 from backend.schemas.two_factor import TwoFactorChallengeResponse
 from backend.schemas.user import UserCreateRequest, UserResponse
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,6 +87,7 @@ async def login(
     credentials: LoginRequest,
     response: Response,
     db: AsyncSession = Depends(get_db, scope="function"),
+    redis: aioredis.Redis = Depends(get_redis),
     session_store: RedisSessionStore = Depends(get_session_store),
     two_factor_store: TwoFactorStore = Depends(get_two_factor_store),
     email_sender: EmailSender = Depends(get_email_sender),
@@ -90,16 +95,25 @@ async def login(
     """Authenticate a user and create a new session.
 
     Users with 2FA enabled are emailed a code and get a 202 challenge instead.
+    Too many wrong passwords for one email lock it out for a while.
     """
-    user_repo = UserRepository(db)
-    user = await user_repo.get_by_email(credentials.email)
+    failures_key = f"login-failures:{credentials.email.lower()}"
+    if int(await redis.get(failures_key) or 0) >= settings.LOGIN_MAX_FAILURES:
+        raise TooManyRequestsException(
+            "Too many failed sign-in attempts. Try again later."
+        )
 
-    if (
-        not user
-        or not user.password_hash
-        or not verify_password(credentials.password, user.password_hash)
-    ):
+    user = await UserRepository(db).get_by_email(credentials.email)
+    # an unknown email is checked against a dummy hash, so it takes as long
+    hashed = user.password_hash if user and user.password_hash else DUMMY_HASH
+    valid = await asyncio.to_thread(verify_password, credentials.password, hashed)
+    if not user or not user.password_hash or not valid:
+        await redis.incr(failures_key)
+        await redis.expire(failures_key, settings.LOGIN_LOCKOUT_SECONDS, nx=True)
         raise UnauthorizedException("Invalid email or password")
+    await redis.delete(failures_key)
+    # only after the password checks out, so this can't probe who is suspended
+    ensure_not_suspended(user)
 
     if user.two_factor_enabled:
         token, body = await start_login_challenge(user, two_factor_store, email_sender)
@@ -236,6 +250,9 @@ async def google_callback(
         await uow.commit()
         await uow.session.refresh(user)
 
+    if is_suspended(user):
+        return _google_error("suspended")
+
     if user.two_factor_enabled:
         # The frontend sees ?two_factor=required and asks for the emailed code.
         try:
@@ -325,7 +342,9 @@ async def register_user(
             User(
                 username=user_create.username,
                 email=user_create.email,
-                password_hash=hash_password(user_create.password),
+                password_hash=await asyncio.to_thread(
+                    hash_password, user_create.password
+                ),
                 stats=UserStats(),
             )
         )

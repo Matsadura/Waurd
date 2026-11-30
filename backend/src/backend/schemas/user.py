@@ -70,9 +70,9 @@ class UserUpdateRequest(BaseModel):
     current_password: str | None = Field(
         None,
         max_length=128,
-        description="Required with password when the account already has one",
+        description="Required with a new password or email when the account "
+        "already has a password",
     )
-    avatar_url: str | None = Field(None, description="New avatar image URL")
 
 
 class UserResponse(UserBase):
@@ -155,6 +155,13 @@ class UserStatsResponse(BaseModel):
         ...,
         description="Total damage dealt by the user across all matches",
         example=5000,
+    )
+    win_streak: int = Field(
+        ..., description="Wins in a row up to now; a loss resets it"
+    )
+    best_win_streak: int = Field(..., description="The longest run of wins ever")
+    highest_heal: int = Field(
+        ..., description="The most HP one cast has given back to the user"
     )
 
     @field_validator("user_id", mode="before")

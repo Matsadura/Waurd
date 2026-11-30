@@ -1,28 +1,36 @@
 <script lang="ts">
 	import './layout.css';
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import type { LayoutProps } from './$types';
+	import { PUBLIC_BACKEND_URL } from '$app/env/public';
 	import favicon from '#lib/assets/favicon.svg';
 	import Frame from '#lib/components/ui/Frame.svelte';
 
-	let { children } = $props();
+	let { data, children }: LayoutProps = $props();
+
+	afterNavigate((nav) => {
+		if (nav.type === 'popstate' && window.location.pathname !== page.url.pathname) {
+			window.history.replaceState(window.history.state, '', page.url.href);
+		}
+	});
+
+	const userId = $derived(data.user?.id);
+
+	$effect(() => {
+		if (!userId) return;
+
+		const url = new URL('/ws/chat', PUBLIC_BACKEND_URL);
+		url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+
+		const socket = new WebSocket(url);
+
+		return () => socket.close();
+	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<link
-		rel="preload"
-		href="/fonts/HennyPenny-Regular.ttf"
-		as="font"
-		type="font/ttf"
-		crossorigin="anonymous"
-	/>
-
-	<link
-		rel="preload"
-		href="/fonts/Rajdhani-Bold.ttf"
-		as="font"
-		type="font/ttf"
-		crossorigin="anonymous"
-	/>
 </svelte:head>
 
 <div class="font-display">

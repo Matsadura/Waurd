@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     TWO_FACTOR_MAX_ATTEMPTS: int = 5
     TWO_FACTOR_RESEND_COOLDOWN_SECONDS: int = 60
 
+    # Failed password logins per email before a lockout, and its length
+    LOGIN_MAX_FAILURES: int = 10
+    LOGIN_LOCKOUT_SECONDS: int = 900
+
     # Password reset links point at this frontend page, which reads ?token=
     PASSWORD_RESET_URL: str = "http://localhost:5173/reset-password"
     PASSWORD_RESET_TTL_SECONDS: int = 1800

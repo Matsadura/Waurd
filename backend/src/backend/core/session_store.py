@@ -18,6 +18,10 @@ class RedisSessionStore:
     def _key(self, session_id: str) -> str:
         return f"{self.prefix}{session_id}"
 
+    def _user_key(self, user_id: bytes | str) -> str:
+        # outside the session: prefix, so nothing mistakes it for a session
+        return f"user-sessions:{user_id_to_string(user_id)}"
+
     def _oauth_state_key(self, state: str) -> str:
         return f"{self.prefix}oauth-state:{state}"
 
@@ -35,6 +39,9 @@ class RedisSessionStore:
             json.dumps(payload),
             ex=self.ttl,
         )
+        # each user's session ids, so signing out everywhere needn't scan Redis
+        await self.redis.sadd(self._user_key(user_id), session_id)
+        await self.redis.expire(self._user_key(user_id), self.ttl)
         return session_id
 
     async def get_session(self, session_id: str) -> dict[str, Any] | None:
@@ -43,24 +50,28 @@ class RedisSessionStore:
         if not data:
             return None
 
-        # Extend lease on active access
+        # Extend lease on active access; the user's list lives as long. The
+        # sadd also adds sessions made before the list existed.
+        session = json.loads(data)
         await self.redis.expire(self._key(session_id), self.ttl)
-        return json.loads(data)
+        await self.redis.sadd(self._user_key(session["user_id"]), session_id)
+        await self.redis.expire(self._user_key(session["user_id"]), self.ttl)
+        return session
 
     async def delete_session(self, session_id: str) -> None:
         """Revoke a single session."""
-        await self.redis.delete(self._key(session_id))
+        data = await self.redis.getdel(self._key(session_id))
+        if data:
+            await self.redis.srem(
+                self._user_key(json.loads(data)["user_id"]), session_id
+            )
 
     async def delete_all_user_sessions(self, user_id: bytes | str) -> None:
         """Revoke all sessions for a specific user (e.g., password reset)."""
-        pattern = f"{self.prefix}*"
-        async for key in self.redis.scan_iter(match=pattern):
-            # OAuth state keys share the prefix but do not hold session JSON.
-            if key.startswith(self._oauth_state_key("")):
-                continue
-            val = await self.redis.get(key)
-            if val and json.loads(val).get("user_id") == user_id_to_string(user_id):
-                await self.redis.delete(key)
+        session_ids = await self.redis.smembers(self._user_key(user_id))
+        if session_ids:  # ids of sessions that already expired are harmless
+            await self.redis.delete(*(self._key(s) for s in session_ids))
+        await self.redis.delete(self._user_key(user_id))
 
     async def create_oauth_state(self, state: str, ttl_seconds: int) -> None:
         """Store a short-lived, single-use OAuth state value."""
@@ -74,10 +85,6 @@ class RedisSessionStore:
         """Consume an OAuth state value exactly once."""
         return bool(await self.redis.getdel(self._oauth_state_key(state)))
 
-    async def invalidate_session(self, user_id: bytes | str) -> None:
-        """Invalidate all sessions for a user, typically after sensitive updates."""
-        await self.delete_all_user_sessions(user_id)
-
     async def refresh_session(self, session_id: str) -> bool:
         """Refresh the TTL and report whether the session still exists."""
-        return bool(await self.redis.expire(self._key(session_id), self.ttl))
+        return await self.get_session(session_id) is not None

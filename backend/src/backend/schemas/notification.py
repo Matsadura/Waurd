@@ -28,11 +28,11 @@ class UnreadResponse(BaseModel):
     unread: int
 
 
-def notification_response(row: Notification) -> NotificationResponse:
+def notification_response(row: Notification, friend: bool) -> NotificationResponse:
     return NotificationResponse(
         id=row.id,
         kind=row.kind,
-        user=friend_user_response(row.actor),
+        user=friend_user_response(row.actor, presence=friend),
         request_id=row.request_id,
         is_read=row.is_read,
         created_at=row.created_at,

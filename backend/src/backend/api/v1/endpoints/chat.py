@@ -5,6 +5,7 @@ from backend.core.exceptions import EntityNotFoundException, ForbiddenException
 from backend.db.session import get_db
 from backend.models.user import User
 from backend.repositories.chat import ChatRepository
+from backend.repositories.friendship import FriendshipRepository
 from backend.repositories.match import MatchRepository
 from backend.schemas.chat import (
     ChatMessageResponse,
@@ -50,19 +51,21 @@ async def conversations(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
-    """One entry per player, with the latest message either of you sent."""
+    """One entry per player, with the latest message either of you sent.
+    Whether they're online shows for friends only, as on profiles."""
     messages, total = await ChatRepository(db).conversations(
         current_user.id, (page - 1) * size, size
     )
-    items = [
-        ConversationResponse(
-            user=friend_user_response(
-                m.receiver if m.sender_id == current_user.id else m.sender
-            ),
-            last_message=chat_message_response(m, m.sender.username),
+    friends = set(await FriendshipRepository(db).accepted_friend_ids(current_user.id))
+    items = []
+    for m in messages:
+        other = m.receiver if m.sender_id == current_user.id else m.sender
+        items.append(
+            ConversationResponse(
+                user=friend_user_response(other, presence=other.id in friends),
+                last_message=chat_message_response(m, m.sender.username),
+            )
         )
-        for m in messages
-    ]
     return PaginatedResponse.create(items=items, total=total, page=page, size=size)
 
 

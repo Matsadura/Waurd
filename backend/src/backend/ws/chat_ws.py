@@ -8,6 +8,7 @@ player who was away reads them from GET /notifications.
 
 import asyncio
 import logging
+import time
 import uuid
 
 from backend.core.config import settings
@@ -32,6 +33,7 @@ MAX_LENGTH = 500
 sockets: dict[str, set[WebSocket]] = {}  # user id -> open chat sockets, one per tab
 presence_lock = asyncio.Lock()
 SIGNED_OUT = 4401  # close code: the session is gone, don't reconnect with it
+RECHECK_SECONDS = 60  # an idle socket's session is checked this often at most
 
 
 async def push(user_ids: list[str], message: dict) -> None:
@@ -40,6 +42,9 @@ async def push(user_ids: list[str], message: dict) -> None:
     for user_id in set(user_ids):
         for socket in list(sockets.get(user_id, ())):
             try:
+                if not await still_signed_in(socket):
+                    await socket.close(code=SIGNED_OUT)
+                    continue
                 await socket.send_json(message)
             except (WebSocketDisconnect, RuntimeError):
                 pass  # that socket's own loop notices the drop and cleans up
@@ -132,13 +137,28 @@ async def disconnect(user_id: bytes | str, session_id: str | None = None) -> Non
             pass  # already closing
 
 
-async def session_alive(ws: WebSocket) -> bool:
-    """Whether the session this socket was opened with is still valid: it may
-    have expired or been revoked since."""
-    store = RedisSessionStore(
+def session_store(ws: WebSocket) -> RedisSessionStore:
+    return RedisSessionStore(
         ws.app.state.redis, ttl_seconds=settings.SESSION_TTL_SECONDS
     )
-    return await store.get_session(ws.state.session_id) is not None
+
+
+async def session_alive(ws: WebSocket) -> bool:
+    """Whether the session this socket was opened with is still valid: it may
+    have expired or been revoked since. Sending is activity: this extends it."""
+    alive = await session_store(ws).get_session(ws.state.session_id) is not None
+    ws.state.checked_at = time.monotonic()
+    return alive
+
+
+async def still_signed_in(ws: WebSocket) -> bool:
+    """Before delivering to a socket that may only be listening: its session
+    may have expired. Checked at most once a minute, and only reading it, so
+    listening doesn't keep the session alive."""
+    if time.monotonic() - ws.state.checked_at < RECHECK_SECONDS:
+        return True
+    ws.state.checked_at = time.monotonic()
+    return await session_store(ws).session_exists(ws.state.session_id)
 
 
 async def reset_online_status() -> None:
@@ -226,6 +246,7 @@ async def chat(ws: WebSocket) -> None:
 
     await ws.accept()
     ws.state.session_id = ws.cookies.get(settings.SESSION_COOKIE_NAME)
+    ws.state.checked_at = time.monotonic()  # just checked, to let it in
     user_id = user_id_to_string(user.id)  # the same spelling the recipients use
     mine = sockets.setdefault(user_id, set())
     mine.add(ws)

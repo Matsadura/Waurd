@@ -11,19 +11,21 @@ class FriendUserResponse(BaseModel):
     id: str = Field(..., description="User UUID string")
     username: str
     avatar_url: str | None = None
-    is_online: bool
+    is_online: bool | None = None  # None: only friends see presence
     last_seen_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
-def friend_user_response(user: User) -> FriendUserResponse:
+def friend_user_response(user: User, presence: bool = True) -> FriendUserResponse:
+    """presence=False for a player who isn't a friend: like public profiles,
+    whether they're online stays hidden."""
     return FriendUserResponse(
         id=user_id_to_string(user.id),
         username=user.username,
         avatar_url=user.avatar_url,
-        is_online=user.is_online,
-        last_seen_at=user.last_seen_at,
+        is_online=user.is_online if presence else None,
+        last_seen_at=user.last_seen_at if presence else None,
     )
 
 

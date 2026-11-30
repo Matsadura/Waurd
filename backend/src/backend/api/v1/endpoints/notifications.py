@@ -2,6 +2,7 @@ from backend.api.dependencies.auth import get_current_user
 from backend.db.session import get_db
 from backend.models.notification import Notification
 from backend.models.user import User
+from backend.repositories.friendship import FriendshipRepository
 from backend.schemas.notification import (
     MarkReadRequest,
     NotificationPage,
@@ -52,8 +53,9 @@ async def list_notifications(
             .limit(size)
         )
     ).all()
+    friends = set(await FriendshipRepository(db).accepted_friend_ids(current_user.id))
     base = PaginatedResponse.create(
-        items=[notification_response(row) for row in rows],
+        items=[notification_response(row, row.actor_id in friends) for row in rows],
         total=total,
         page=page,
         size=size,

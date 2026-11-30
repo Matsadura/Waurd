@@ -58,6 +58,11 @@ class RedisSessionStore:
         await self.redis.expire(self._user_key(session["user_id"]), self.ttl)
         return session
 
+    async def session_exists(self, session_id: str) -> bool:
+        """Whether the session is still valid, without extending it: for
+        checks that aren't the user doing something."""
+        return bool(await self.redis.exists(self._key(session_id)))
+
     async def delete_session(self, session_id: str) -> str | None:
         """Revoke a single session; returns its user's id, None if it was gone."""
         data = await self.redis.getdel(self._key(session_id))

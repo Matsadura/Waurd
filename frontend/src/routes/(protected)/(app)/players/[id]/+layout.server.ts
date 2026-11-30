@@ -34,13 +34,13 @@ type PublicPlayerResponse = {
 	}[];
 };
 
-export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
+export const load: LayoutServerLoad = async ({ params, locals, fetch, url }) => {
 	if (!locals.user) {
 		redirect(303, '/login');
 	}
 
 	if (params.id === locals.user.id) {
-		redirect(303, '/profile');
+		redirect(303, `/profile${url.pathname.slice(`/players/${params.id}`.length)}${url.search}`);
 	}
 
 	let response: Response;

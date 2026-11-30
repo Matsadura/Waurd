@@ -14,11 +14,7 @@ import {
 } from '#lib/server/api.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ cookies, fetch }) => {
-	if (!cookies.get(SESSION_COOKIE)) {
-		redirect(303, '/login');
-	}
-
+export const load: PageServerLoad = async ({ fetch }) => {
 	let meResponse: Response;
 	let twoFactorResponse: Response;
 
@@ -117,10 +113,6 @@ function getAction(data: FormData): TwoFactorAction | null {
 
 export const actions = {
 	updateProfile: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const data = await request.formData();
 		const values = {
 			username: String(data.get('username') ?? ''),
@@ -223,10 +215,6 @@ export const actions = {
 	},
 
 	changePassword: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'password';
 
 		if (!cookies.get(CSRF_COOKIE)) {
@@ -261,10 +249,6 @@ export const actions = {
 	},
 
 	uploadAvatar: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'avatar';
 
 		if (!cookies.get(CSRF_COOKIE)) {
@@ -299,10 +283,6 @@ export const actions = {
 	},
 
 	removeAvatar: async ({ fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'avatar';
 
 		if (!cookies.get(CSRF_COOKIE)) {
@@ -324,10 +304,6 @@ export const actions = {
 	},
 
 	requestCode: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		if (!cookies.get(CSRF_COOKIE)) {
 			return fail(403, {
 				section: 'twoFactor',
@@ -384,10 +360,6 @@ export const actions = {
 	},
 
 	confirmCode: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		if (!cookies.get(CSRF_COOKIE)) {
 			return fail(403, {
 				section: 'twoFactor',

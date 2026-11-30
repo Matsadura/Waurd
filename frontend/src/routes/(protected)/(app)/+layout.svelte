@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Navbar from '#lib/components/navbar/Navbar.svelte';
-	import Frame from '#lib/components/ui/Frame.svelte';
+	import type { LayoutProps } from './$types';
 
-	let { children } = $props();
+	let { data, children }: LayoutProps = $props();
 </script>
 
 <div class="mx-auto sm:w-full lg:container lg:px-4">
-	<Navbar />
+	<Navbar user={data.user} />
 
 	<main>
 		{@render children()}

@@ -1,12 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import {
-	api,
-	jsonPost,
-	jsonPatch,
-	errorMessage,
-	SESSION_COOKIE,
-	CSRF_COOKIE
-} from '#lib/server/api.ts';
+import { api, jsonPost, jsonPatch, errorMessage, CSRF_COOKIE } from '#lib/server/api.ts';
 import {
 	toFriend,
 	type FriendResponse,
@@ -71,10 +64,6 @@ export const load: PageServerLoad = async ({ fetch, parent, url }) => {
 
 export const actions = {
 	sendRequest: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'sendRequest';
 		const data = await request.formData();
 		const username = String(data.get('username') ?? '').trim();
@@ -129,10 +118,6 @@ export const actions = {
 	},
 
 	respondRequest: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'respondRequest';
 		const data = await request.formData();
 
@@ -190,10 +175,6 @@ export const actions = {
 	},
 
 	withdrawRequest: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'withdrawRequest';
 		const data = await request.formData();
 		const requestId = Number(data.get('requestId'));

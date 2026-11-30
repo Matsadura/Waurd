@@ -147,7 +147,8 @@ async def session_alive(ws: WebSocket) -> bool:
     """Whether the session this socket was opened with is still valid: it may
     have expired or been revoked since. Sending is activity: this extends it."""
     alive = await session_store(ws).get_session(ws.state.session_id) is not None
-    ws.state.checked_at = time.monotonic()
+    if alive:
+        ws.state.checked_at = time.monotonic()
     return alive
 
 
@@ -157,8 +158,11 @@ async def still_signed_in(ws: WebSocket) -> bool:
     listening doesn't keep the session alive."""
     if time.monotonic() - ws.state.checked_at < RECHECK_SECONDS:
         return True
-    ws.state.checked_at = time.monotonic()
-    return await session_store(ws).session_exists(ws.state.session_id)
+    # marked checked only once it passes: a push arriving meanwhile checks too
+    alive = await session_store(ws).session_exists(ws.state.session_id)
+    if alive:
+        ws.state.checked_at = time.monotonic()
+    return alive
 
 
 async def reset_online_status() -> None:

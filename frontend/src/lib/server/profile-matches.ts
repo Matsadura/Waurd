@@ -1,4 +1,5 @@
 import type { Match } from '#lib/types/profile.ts';
+import { formatDate } from '#lib/server/format.ts';
 
 export type MatchResponse = {
 	id: string;
@@ -30,17 +31,12 @@ export function toProfileMatch(match: MatchResponse, userId: string): Match {
 	return {
 		id: match.id,
 		opponent: isPlayer1 ? (match.player2_username ?? 'Unknown opponent') : match.player1_username,
+		opponentId: isPlayer1 ? match.player2_id : match.player1_id,
 		opponentElo,
 		result: match.winner_id === null ? 'draw' : match.winner_id === userId ? 'win' : 'loss',
 		eloChange: before === null || after === null ? null : after - before,
 		mode: seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`,
 		turns: match.total_turns,
-		date: match.ended_at
-			? new Date(match.ended_at).toLocaleDateString('en-US', {
-					month: 'short',
-					day: 'numeric',
-					year: 'numeric'
-				})
-			: 'Date unavailable'
+		date: match.ended_at ? formatDate(match.ended_at) : 'Date unavailable'
 	};
 }

@@ -1,6 +1,6 @@
 import { error, fail, redirect, type Cookies } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+import { avatarSrc, formatDate } from '#lib/server/format.ts';
 import { profileSchema } from '#lib/schemas/profile.ts';
 import { resetPasswordSchema } from '#lib/schemas/password-reset.ts';
 import { twoFactorCodeSchema } from '#lib/schemas/two-factor.ts';
@@ -57,14 +57,8 @@ export const load: PageServerLoad = async ({ cookies, fetch }) => {
 		user: {
 			username: me.username,
 			email: me.email,
-			avatarUrl: me.avatar_url?.startsWith('/')
-				? `${PUBLIC_BACKEND_URL}${me.avatar_url}`
-				: me.avatar_url,
-			joined: new Date(me.created_at).toLocaleDateString('en-US', {
-				month: 'short',
-				day: 'numeric',
-				year: 'numeric'
-			}),
+			avatarUrl: avatarSrc(me.avatar_url),
+			joined: formatDate(me.created_at),
 			hasPassword: me.has_password
 		},
 		twoFactorEnabled: twoFactor.enabled
@@ -145,7 +139,11 @@ export const actions = {
 		}
 
 		// Only send what changed, so nobody is signed out for nothing
-		const changes: { username?: string; email?: string } = {};
+		const changes: {
+			username?: string;
+			email?: string;
+			current_password?: string;
+		} = {};
 		let current: Response;
 
 		try {
@@ -170,14 +168,30 @@ export const actions = {
 			});
 		}
 
-		const me: { username: string; email: string } = await current.json();
+		const me: {
+			username: string;
+			email: string;
+			has_password: boolean;
+		} = await current.json();
 
 		if (me?.username !== result.output.username) {
 			changes.username = result.output.username;
 		}
 
-		if (me?.email !== result.output.email) {
+		if (me.email !== result.output.email) {
 			changes.email = result.output.email;
+			if (me.has_password) {
+				const currentPassword = String(data.get('current-password') ?? '');
+
+				if (!currentPassword) {
+					return fail(400, {
+						section,
+						error: 'Enter your current password to change your email.',
+						values
+					});
+				}
+				changes.current_password = currentPassword;
+			}
 		}
 
 		// Object.keys(changes) lists property names, an empty object has 0 keys,

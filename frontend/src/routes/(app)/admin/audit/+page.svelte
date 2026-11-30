@@ -48,8 +48,7 @@
 	<Pagination
 		page={data.page}
 		pages={data.pages}
-		href={(n) => `/admin/audit?page=${n}`}
+		pageHref={(n) => `/admin/audit?page=${n}`}
 		label="Audit log pagination"
-		class="mt-6"
 	/>
 </section>

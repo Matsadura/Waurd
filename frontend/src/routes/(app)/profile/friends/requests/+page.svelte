@@ -4,18 +4,12 @@
 	import Divider from '#lib/components/ui/Divider.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
 	import Row from '#lib/components/ui/Row.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData | null } = $props();
 
 	let username = $derived(form?.values?.username ?? '');
-
-	const pageNumbers = $derived.by(() => {
-		const count = Math.min(5, data.pages);
-		const start = Math.max(1, Math.min(data.page - 2, data.pages - count + 1));
-
-		return Array.from({ length: count }, (_, i) => start + i);
-	});
 
 	function pageHref(page: number): string {
 		return `/profile/friends/requests?tab=${data.tab}&page=${page}`;
@@ -98,6 +92,7 @@
 				<li>
 					<Row
 						title={friend.username}
+						titleHref={`/players/${friend.id}`}
 						subtitle={data.tab === 'received'
 							? 'Wants to join your fellowship'
 							: 'Awaiting their answer'}
@@ -144,41 +139,5 @@
 		</p>
 	{/if}
 
-	{#if data.pages > 1}
-		<nav
-			aria-label="Requests pagination"
-			class="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm"
-		>
-			{#if data.page > 1}
-				<a href={pageHref(1)} class="text-ash hover:text-bone">First</a>
-				<a href={pageHref(data.page - 1)} class="text-ash hover:text-bone"> Previous </a>
-			{:else}
-				<span class="text-ash/40">First</span>
-				<span class="text-ash/40">Previous</span>
-			{/if}
-
-			{#each pageNumbers as number (number)}
-				<a
-					href={pageHref(number)}
-					aria-current={number === data.page ? 'page' : undefined}
-					class={[
-						'rounded border px-3 py-1',
-						number === data.page
-							? 'border-bronze text-bone'
-							: 'border-bronze/20 text-ash hover:border-bronze hover:text-bone'
-					]}
-				>
-					{number}
-				</a>
-			{/each}
-
-			{#if data.page < data.pages}
-				<a href={pageHref(data.page + 1)} class="text-ash hover:text-bone"> Next </a>
-				<a href={pageHref(data.pages)} class="text-ash hover:text-bone">Last</a>
-			{:else}
-				<span class="text-ash/40">Next</span>
-				<span class="text-ash/40">Last</span>
-			{/if}
-		</nav>
-	{/if}
+	<Pagination page={data.page} pages={data.pages} {pageHref} label="Requests pagination" />
 </section>

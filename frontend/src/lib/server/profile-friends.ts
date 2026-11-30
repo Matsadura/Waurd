@@ -1,4 +1,4 @@
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+import { avatarSrc } from '#lib/server/format.ts';
 import type { Friend } from '#lib/types/profile.ts';
 
 export type FriendResponse = {
@@ -32,9 +32,7 @@ export function toFriend(user: FriendResponse): Friend {
 	return {
 		id: user.id,
 		username: user.username,
-		avatarUrl: user.avatar_url?.startsWith('/')
-			? `${PUBLIC_BACKEND_URL}${user.avatar_url}`
-			: (user.avatar_url ?? undefined),
+		avatarUrl: avatarSrc(user.avatar_url) ?? undefined,
 		online: user.is_online,
 		lastSeen: user.last_seen_at ? timeAgo(user.last_seen_at) : undefined
 	};

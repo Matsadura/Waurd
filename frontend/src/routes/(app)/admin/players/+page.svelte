@@ -164,11 +164,5 @@
 		<p class="mt-6 text-ash italic">No players have joined yet.</p>
 	{/if}
 
-	<Pagination
-		page={data.page}
-		pages={data.pages}
-		href={pageHref}
-		label="Players pagination"
-		class="mt-6"
-	/>
+	<Pagination page={data.page} pages={data.pages} {pageHref} label="Players pagination" />
 </section>

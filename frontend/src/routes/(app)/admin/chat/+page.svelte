@@ -108,11 +108,5 @@
 		<p class="mt-6 text-ash italic">No messages found.</p>
 	{/if}
 
-	<Pagination
-		page={data.page}
-		pages={data.pages}
-		href={pageHref}
-		label="Chat pagination"
-		class="mt-6"
-	/>
+	<Pagination page={data.page} pages={data.pages} {pageHref} label="Chat pagination" />
 </section>

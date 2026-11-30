@@ -5,6 +5,8 @@
 	import MobileNav from './MobileNav.svelte';
 	import Button from '../ui/Button.svelte';
 
+	let { user }: { user: App.User | null } = $props();
+
 	const navLinks = [
 		{ href: '/play', label: 'PLAY', icon: 'gamepad-2' },
 		{ href: '/guide', label: 'GUIDE', icon: 'book-open' },
@@ -13,8 +15,8 @@
 
 	let mobileMenuOpen = $state(false);
 	let profileMenuOpen = $state(false);
-	const username = $derived(page.data.user?.username ?? '');
-	const gameMaster = $derived(page.data.user?.role === 'GAME_MASTER');
+	const username = $derived(user?.username ?? '');
+	const gameMaster = $derived(user?.role === 'GAME_MASTER');
 
 	function openMobileMenu() {
 		profileMenuOpen = false;

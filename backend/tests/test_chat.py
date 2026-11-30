@@ -708,3 +708,26 @@ async def test_checking_a_session_does_not_extend_it(redis) -> None:
     assert await store.session_exists(session_id)
     assert await redis.ttl(f"session:{session_id}") <= 5
     assert not await store.session_exists("gone")
+
+
+async def test_a_check_still_running_does_not_count_as_passed(monkeypatch) -> None:
+    """Two pushes at once to a socket whose session expired: neither gets through."""
+    from types import SimpleNamespace
+
+    from backend.core.session_store import RedisSessionStore
+
+    async def slow_and_expired(self, session_id):  # type: ignore[no-untyped-def]
+        await asyncio.sleep(0.01)
+        return False
+
+    monkeypatch.setattr(RedisSessionStore, "session_exists", slow_and_expired)
+    ws = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(redis=None)),
+        state=SimpleNamespace(session_id="expired", checked_at=0.0),
+    )
+
+    results = await asyncio.gather(
+        chat_ws.still_signed_in(ws), chat_ws.still_signed_in(ws)
+    )
+
+    assert results == [False, False]

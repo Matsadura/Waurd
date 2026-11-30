@@ -12,6 +12,7 @@ from anyio.from_thread import start_blocking_portal
 chat_ws = pytest.importorskip("backend.ws.chat_ws", reason="Chat is not merged yet")
 
 from fastapi import WebSocketDisconnect
+from sqlalchemy import select
 from starlette.testclient import TestClient
 
 from backend.main import app
@@ -61,7 +62,11 @@ def client(monkeypatch):  # type: ignore[no-untyped-def]
     async def user(ws):  # type: ignore[no-untyped-def]
         return ws.headers.get("x-user")
 
+    async def alive(ws):  # type: ignore[no-untyped-def]
+        return True  # no real session behind the header
+
     monkeypatch.setattr(chat_ws, "user_id_from_cookie", user)
+    monkeypatch.setattr(chat_ws, "session_alive", alive)
     monkeypatch.setattr(chat_ws.settings, "CORS_ORIGINS", [ORIGIN])
     test_client = TestClient(app)
     # One event loop for every socket, as on the server; otherwise a message
@@ -354,6 +359,79 @@ class TestChatHistory:
         ).status_code == 404
 
 
+def dm(sender, receiver, text):  # type: ignore[no-untyped-def]
+    return ChatMessage(
+        sender_id=sender.id,
+        receiver_id=receiver.id,
+        channel_type=ChannelType.DIRECT,
+        message_content=text,
+    )
+
+
+class TestConversations:
+    async def test_one_entry_per_player_latest_message_first(
+        self, alice_client, alice, bob, carol, make_user, session_maker
+    ) -> None:
+        dave = await make_user(username="dave", email="dave@example.com")
+        await add_messages(
+            session_maker,
+            dm(alice, bob, "hi bob"),
+            dm(carol, alice, "hi alice"),
+            dm(bob, alice, "hi back"),  # the newest: bob's chat goes first
+            dm(bob, carol, "not alice's"),
+            dm(dave, carol, "not alice's either"),
+            ChatMessage(
+                sender_id=dave.id,
+                channel_type=ChannelType.GLOBAL,
+                message_content="global",
+            ),
+        )
+
+        body = (await alice_client.get("/chat/conversations")).json()
+
+        assert (body["total"], body["pages"]) == (2, 1)
+        assert [
+            (c["user"]["username"], c["last_message"]["text"]) for c in body["items"]
+        ] == [("bob", "hi back"), ("carol", "hi alice")]
+        first = body["items"][0]
+        assert first["user"] == {
+            "id": uid(bob),
+            "username": "bob",
+            "avatar_url": None,
+            "is_online": False,
+            "last_seen_at": None,
+        }
+        assert first["last_message"]["sender_username"] == "bob"
+
+    async def test_own_last_message_names_the_other_player(
+        self, alice_client, alice, bob, session_maker
+    ) -> None:
+        await add_messages(session_maker, dm(bob, alice, "hi"), dm(alice, bob, "yo"))
+
+        [only] = (await alice_client.get("/chat/conversations")).json()["items"]
+
+        assert (only["user"]["username"], only["last_message"]["text"]) == (
+            "bob",
+            "yo",
+        )
+
+    async def test_pages(self, alice_client, alice, bob, carol, session_maker) -> None:
+        await add_messages(session_maker, dm(bob, alice, "1"), dm(carol, alice, "2"))
+
+        second = (await alice_client.get("/chat/conversations?size=1&page=2")).json()
+
+        assert (second["total"], second["pages"]) == (2, 2)
+        assert [c["user"]["username"] for c in second["items"]] == ["bob"]
+
+    async def test_none_yet(self, alice_client) -> None:
+        body = (await alice_client.get("/chat/conversations")).json()
+        assert (body["items"], body["total"]) == ([], 0)
+
+    async def test_needs_a_session(self, make_client) -> None:
+        anonymous = make_client()  # this file's client fixture is a socket client
+        assert (await anonymous.get("/chat/conversations")).status_code == 401
+
+
 def no_message(socket, seconds: float = 0.3) -> bool:  # type: ignore[no-untyped-def]
     """True if nothing arrives on the socket for a short while."""
     result: dict = {}
@@ -388,7 +466,9 @@ class TestNotifications:
                 "/api/v1/friends/requests", json={"username": "bob"}, headers=csrf
             ).json()
 
-            assert receive(bob_ws) == {
+            message = receive(bob_ws)
+            assert isinstance(message.pop("notification_id"), int)
+            assert message == {
                 "type": "SOCIAL_NOTIFICATION",
                 "kind": "FRIEND_REQUEST",
                 "request_id": sent["id"],
@@ -492,3 +572,75 @@ async def test_accepted_friend_ids_cover_both_directions(
         ids = await FriendshipRepository(db).accepted_friend_ids(alice.id)
 
     assert set(ids) == {bob.id, carol.id}
+
+
+@pytest.fixture
+def real_sessions(client, monkeypatch):  # type: ignore[no-untyped-def]
+    """Sockets authenticate with the session cookie, as in production."""
+    from backend.ws import match_ws
+
+    monkeypatch.setattr(chat_ws, "user_id_from_cookie", match_ws.user_id_from_cookie)
+    monkeypatch.setattr(chat_ws, "session_alive", session_alive)
+
+
+session_alive = chat_ws.session_alive  # before any fixture replaces it
+
+
+def close_code(socket) -> int | None:  # type: ignore[no-untyped-def]
+    """The code the server closes the socket with; None if it stays open."""
+    result: dict = {}
+
+    def read() -> None:
+        try:
+            socket.receive_json()
+        except WebSocketDisconnect as closed:
+            result["code"] = closed.code
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(2)
+    return result.get("code")
+
+
+class TestSignedOutSockets:
+    def test_logout_closes_that_sessions_socket(
+        self, client, real_sessions, alice
+    ) -> None:  # type: ignore[no-untyped-def]
+        csrf = log_in(client, alice)
+        with connect(client, alice) as socket:
+            online(1)
+
+            client.post("/api/v1/auth/logout", headers=csrf)
+
+            assert close_code(socket) == chat_ws.SIGNED_OUT
+
+    def test_another_sessions_logout_leaves_it_open(
+        self, client, real_sessions, alice
+    ) -> None:  # type: ignore[no-untyped-def]
+        log_in(client, alice)
+        with connect(client, alice) as socket:
+            online(1)
+
+            client.portal.call(chat_ws.disconnect, alice.id, "another-session")
+
+            socket.send_json({"type": "GLOBAL", "text": "still here"})
+            assert receive(socket)["text"] == "still here"
+
+    def test_a_message_after_the_session_ends_is_refused(
+        self, client, real_sessions, alice, redis, session_maker
+    ) -> None:  # type: ignore[no-untyped-def]
+        log_in(client, alice)
+        with connect(client, alice) as socket:
+            online(1)
+            # expired or revoked without closing the socket
+            client.portal.call(redis.flushall)
+
+            socket.send_json({"type": "GLOBAL", "text": "too late"})
+
+            assert close_code(socket) == chat_ws.SIGNED_OUT
+
+        async def count() -> int:
+            async with session_maker() as db:
+                return len((await db.execute(select(ChatMessage))).all())
+
+        assert asyncio.run(count()) == 0

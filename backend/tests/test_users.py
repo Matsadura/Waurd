@@ -20,8 +20,8 @@ def user_uuid(user: User) -> str:
 class ClosableSocket:
     closed = False
 
-    async def close(self) -> None:
-        self.closed = True
+    async def close(self, code: int = 1000) -> None:
+        self.closed = code == chat_ws.SIGNED_OUT  # don't reconnect: signed out
 
 
 def update_payload(**overrides):

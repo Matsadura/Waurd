@@ -100,7 +100,7 @@ class FriendshipRepository(BaseRepository[Friendship]):
             select(User, Friendship)
             .join(Friendship, user_join)
             .where(condition)
-            .order_by(Friendship.created_at.desc())
+            .order_by(Friendship.created_at.desc(), Friendship.id.desc())
             .offset(skip)
             .limit(limit)
         )

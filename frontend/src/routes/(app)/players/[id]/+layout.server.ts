@@ -1,4 +1,4 @@
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+import { avatarSrc, formatDate } from '#lib/server/format.ts';
 import { error, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.ts';
 import type { LayoutServerLoad } from './$types';
@@ -77,16 +77,10 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
 						requestId: player.friendship.request_id
 					}
 				: null,
-			avatarUrl: player.avatar_url?.startsWith('/')
-				? `${PUBLIC_BACKEND_URL}${player.avatar_url}`
-				: player.avatar_url,
+			avatarUrl: avatarSrc(player.avatar_url),
 			xpIntoLevel: player.xp_into_level,
 			xpForNextLevel: player.xp_for_next_level,
-			joined: new Date(player.created_at).toLocaleDateString('en-US', {
-				month: 'short',
-				day: 'numeric',
-				year: 'numeric'
-			}),
+			joined: formatDate(player.created_at),
 			stats: player.stats
 				? {
 						elo: player.stats.rating_elo,
@@ -102,11 +96,7 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
 				name: achievement.name,
 				description: achievement.description,
 				xpReward: achievement.xp_reward,
-				unlockedAt: new Date(achievement.unlocked_at).toLocaleDateString('en-US', {
-					month: 'short',
-					day: 'numeric',
-					year: 'numeric'
-				})
+				unlockedAt: formatDate(achievement.unlocked_at)
 			}))
 		}
 	};

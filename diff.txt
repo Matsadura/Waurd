@@ -1,0 +1,486 @@
+diff --git a/frontend/src/lib/server/profile-friends.ts b/frontend/src/lib/server/profile-friends.ts
+index 41fa59f..fc8b9cb 100644
+--- a/frontend/src/lib/server/profile-friends.ts
++++ b/frontend/src/lib/server/profile-friends.ts
+@@ -1,4 +1,4 @@
+-import { PUBLIC_BACKEND_URL } from '$app/env/public';
++import { avatarSrc } from '#lib/server/format.ts';
+ import type { Friend } from '#lib/types/profile.ts';
+ 
+ export type FriendResponse = {
+@@ -32,9 +32,7 @@ export function toFriend(user: FriendResponse): Friend {
+ 	return {
+ 		id: user.id,
+ 		username: user.username,
+-		avatarUrl: user.avatar_url?.startsWith('/')
+-			? `${PUBLIC_BACKEND_URL}${user.avatar_url}`
+-			: (user.avatar_url ?? undefined),
++		avatarUrl: avatarSrc(user.avatar_url) ?? undefined,
+ 		online: user.is_online,
+ 		lastSeen: user.last_seen_at ? timeAgo(user.last_seen_at) : undefined
+ 	};
+diff --git a/frontend/src/lib/server/profile-matches.ts b/frontend/src/lib/server/profile-matches.ts
+index ac22291..72e9fae 100644
+--- a/frontend/src/lib/server/profile-matches.ts
++++ b/frontend/src/lib/server/profile-matches.ts
+@@ -1,4 +1,5 @@
+ import type { Match } from '#lib/types/profile.ts';
++import { formatDate } from '#lib/server/format.ts';
+ 
+ export type MatchResponse = {
+ 	id: string;
+@@ -36,12 +37,6 @@ export function toProfileMatch(match: MatchResponse, userId: string): Match {
+ 		eloChange: before === null || after === null ? null : after - before,
+ 		mode: seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`,
+ 		turns: match.total_turns,
+-		date: match.ended_at
+-			? new Date(match.ended_at).toLocaleDateString('en-US', {
+-					month: 'short',
+-					day: 'numeric',
+-					year: 'numeric'
+-				})
+-			: 'Date unavailable'
++		date: match.ended_at ? formatDate(match.ended_at) : 'Date unavailable'
+ 	};
+ }
+diff --git a/frontend/src/routes/(app)/players/[id]/+layout.server.ts b/frontend/src/routes/(app)/players/[id]/+layout.server.ts
+index 24115fb..e381308 100644
+--- a/frontend/src/routes/(app)/players/[id]/+layout.server.ts
++++ b/frontend/src/routes/(app)/players/[id]/+layout.server.ts
+@@ -1,4 +1,4 @@
+-import { PUBLIC_BACKEND_URL } from '$app/env/public';
++import { avatarSrc, formatDate } from '#lib/server/format.ts';
+ import { error, redirect } from '@sveltejs/kit';
+ import { api } from '#lib/server/api.ts';
+ import type { LayoutServerLoad } from './$types';
+@@ -77,16 +77,10 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
+ 						requestId: player.friendship.request_id
+ 					}
+ 				: null,
+-			avatarUrl: player.avatar_url?.startsWith('/')
+-				? `${PUBLIC_BACKEND_URL}${player.avatar_url}`
+-				: player.avatar_url,
++			avatarUrl: avatarSrc(player.avatar_url),
+ 			xpIntoLevel: player.xp_into_level,
+ 			xpForNextLevel: player.xp_for_next_level,
+-			joined: new Date(player.created_at).toLocaleDateString('en-US', {
+-				month: 'short',
+-				day: 'numeric',
+-				year: 'numeric'
+-			}),
++			joined: formatDate(player.created_at),
+ 			stats: player.stats
+ 				? {
+ 						elo: player.stats.rating_elo,
+@@ -102,11 +96,7 @@ export const load: LayoutServerLoad = async ({ params, locals, fetch }) => {
+ 				name: achievement.name,
+ 				description: achievement.description,
+ 				xpReward: achievement.xp_reward,
+-				unlockedAt: new Date(achievement.unlocked_at).toLocaleDateString('en-US', {
+-					month: 'short',
+-					day: 'numeric',
+-					year: 'numeric'
+-				})
++				unlockedAt: formatDate(achievement.unlocked_at)
+ 			}))
+ 		}
+ 	};
+diff --git a/frontend/src/routes/(app)/players/[id]/history/+page.svelte b/frontend/src/routes/(app)/players/[id]/history/+page.svelte
+index 286710e..f60e6d7 100644
+--- a/frontend/src/routes/(app)/players/[id]/history/+page.svelte
++++ b/frontend/src/routes/(app)/players/[id]/history/+page.svelte
+@@ -1,19 +1,11 @@
+ <script lang="ts">
+ 	import MatchRow from '#lib/components/profile/MatchRow.svelte';
+ 	import Button from '#lib/components/ui/Button.svelte';
++	import Pagination from '#lib/components/ui/Pagination.svelte';
+ 	import type { PageData } from './$types';
+ 
+ 	let { data }: { data: PageData } = $props();
+ 
+-	const pageNumbers = $derived.by(() => {
+-		const current = data.pagination.page;
+-		const total = data.pagination.pages;
+-		const start = Math.max(1, Math.min(current - 2, total - 4));
+-		const end = Math.min(total, start + 4);
+-
+-		return Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
+-	});
+-
+ 	function pageHref(page: number): string {
+ 		return `/players/${data.playerId}/history?page=${page}`;
+ 	}
+@@ -43,41 +35,11 @@
+ 			{/each}
+ 		</ol>
+ 
+-		{#if data.pagination.pages > 1}
+-			<nav
+-				aria-label="Player duel history pages"
+-				class="mt-5 flex flex-wrap items-center justify-center gap-2"
+-			>
+-				{#if data.pagination.page > 1}
+-					<Button href={pageHref(1)} outline variant="secondary" size="sm">First</Button>
+-
+-					<Button href={pageHref(data.pagination.page - 1)} outline variant="secondary" size="sm">
+-						Previous
+-					</Button>
+-				{/if}
+-
+-				{#each pageNumbers as number (number)}
+-					{#if number === data.pagination.page}
+-						<span aria-current="page" class="rounded border border-bronze px-3 py-1 text-bone">
+-							{number}
+-						</span>
+-					{:else}
+-						<Button href={pageHref(number)} outline variant="secondary" size="sm">
+-							{number}
+-						</Button>
+-					{/if}
+-				{/each}
+-
+-				{#if data.pagination.page < data.pagination.pages}
+-					<Button href={pageHref(data.pagination.page + 1)} outline variant="secondary" size="sm">
+-						Next
+-					</Button>
+-
+-					<Button href={pageHref(data.pagination.pages)} outline variant="secondary" size="sm">
+-						Last
+-					</Button>
+-				{/if}
+-			</nav>
+-		{/if}
++		<Pagination
++			page={data.pagination.page}
++			pages={data.pagination.pages}
++			{pageHref}
++			label="Player duel history pages"
++		/>
+ 	{/if}
+ </section>
+diff --git a/frontend/src/routes/(app)/profile/+layout.server.ts b/frontend/src/routes/(app)/profile/+layout.server.ts
+index 266af9d..e0da48e 100644
+--- a/frontend/src/routes/(app)/profile/+layout.server.ts
++++ b/frontend/src/routes/(app)/profile/+layout.server.ts
+@@ -1,5 +1,5 @@
+-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+ import { redirect } from '@sveltejs/kit';
++import { avatarSrc, formatDate } from '#lib/server/format.ts';
+ import type { LayoutServerLoad } from './$types';
+ 
+ export const load: LayoutServerLoad = ({ locals }) => {
+@@ -14,16 +14,10 @@ export const load: LayoutServerLoad = ({ locals }) => {
+ 			id: me.id,
+ 			username: me.username,
+ 			level: me.level,
+-			avatarUrl: me.avatar_url?.startsWith('/')
+-				? `${PUBLIC_BACKEND_URL}${me.avatar_url}`
+-				: me.avatar_url,
++			avatarUrl: avatarSrc(me.avatar_url),
+ 			xpIntoLevel: me.xp_into_level,
+ 			xpForNextLevel: me.xp_for_next_level,
+-			joined: new Date(me.created_at).toLocaleDateString('en-US', {
+-				month: 'short',
+-				day: 'numeric',
+-				year: 'numeric'
+-			})
++			joined: formatDate(me.created_at)
+ 		}
+ 	};
+ };
+diff --git a/frontend/src/routes/(app)/profile/achievements/+page.server.ts b/frontend/src/routes/(app)/profile/achievements/+page.server.ts
+index 44a4cfa..110a96f 100644
+--- a/frontend/src/routes/(app)/profile/achievements/+page.server.ts
++++ b/frontend/src/routes/(app)/profile/achievements/+page.server.ts
+@@ -1,5 +1,6 @@
+ import { error, redirect } from '@sveltejs/kit';
+ import { api } from '#lib/server/api.ts';
++import { formatDate } from '#lib/server/format.ts';
+ import type { Achievement } from '#lib/types/profile.ts';
+ import type { PageServerLoad } from './$types';
+ 
+@@ -60,11 +61,7 @@ export const load: PageServerLoad = async ({ fetch }) => {
+ 			completed: userProgress?.is_completed ?? false,
+ 			unlockedAt:
+ 				userProgress?.is_completed && userProgress.unlocked_at
+-					? new Date(userProgress.unlocked_at).toLocaleDateString('en-US', {
+-							month: 'short',
+-							day: 'numeric',
+-							year: 'numeric'
+-						})
++					? formatDate(userProgress.unlocked_at)
+ 					: undefined,
+ 			rewardPerk: achievement.reward_perk?.name
+ 		};
+diff --git a/frontend/src/routes/(app)/profile/friends/+page.svelte b/frontend/src/routes/(app)/profile/friends/+page.svelte
+index 105e598..fd2d597 100644
+--- a/frontend/src/routes/(app)/profile/friends/+page.svelte
++++ b/frontend/src/routes/(app)/profile/friends/+page.svelte
+@@ -4,17 +4,11 @@
+ 	import Notice from '#lib/components/ui/Notice.svelte';
+ 	import Presence from '#lib/components/ui/Presence.svelte';
+ 	import Row from '#lib/components/ui/Row.svelte';
++	import Pagination from '#lib/components/ui/Pagination.svelte';
+ 	import type { ActionData, PageData } from './$types';
+ 
+ 	let { data, form }: { data: PageData; form: ActionData | null } = $props();
+ 
+-	const pageNumbers = $derived.by(() => {
+-		const count = Math.min(5, data.pages);
+-		const start = Math.max(1, Math.min(data.page - 2, data.pages - count + 1));
+-
+-		return Array.from({ length: count }, (_, i) => start + i);
+-	});
+-
+ 	function pageHref(page: number): string {
+ 		const params = new URLSearchParams({ page: String(page) });
+ 
+@@ -115,41 +109,5 @@
+ 		</p>
+ 	{/if}
+ 
+-	{#if data.pages > 1}
+-		<nav
+-			aria-label="Friends pagination"
+-			class="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm"
+-		>
+-			{#if data.page > 1}
+-				<a href={pageHref(1)} class="text-ash hover:text-bone">First</a>
+-				<a href={pageHref(data.page - 1)} class="text-ash hover:text-bone"> Previous </a>
+-			{:else}
+-				<span class="text-ash/40">First</span>
+-				<span class="text-ash/40">Previous</span>
+-			{/if}
+-
+-			{#each pageNumbers as number}
+-				<a
+-					href={pageHref(number)}
+-					aria-current={number === data.page ? 'page' : undefined}
+-					class={[
+-						'rounded border px-3 py-1',
+-						number === data.page
+-							? 'border-bronze text-bone'
+-							: 'border-bronze/20 text-ash hover:border-bronze hover:text-bone'
+-					]}
+-				>
+-					{number}
+-				</a>
+-			{/each}
+-
+-			{#if data.page < data.pages}
+-				<a href={pageHref(data.page + 1)} class="text-ash hover:text-bone">Next</a>
+-				<a href={pageHref(data.pages)} class="text-ash hover:text-bone">Last</a>
+-			{:else}
+-				<span class="text-ash/40">Next</span>
+-				<span class="text-ash/40">Last</span>
+-			{/if}
+-		</nav>
+-	{/if}
++	<Pagination page={data.page} pages={data.pages} {pageHref} label="Friends pagination" />
+ </section>
+diff --git a/frontend/src/routes/(app)/profile/friends/requests/+page.svelte b/frontend/src/routes/(app)/profile/friends/requests/+page.svelte
+index 14fb17d..774f2fd 100644
+--- a/frontend/src/routes/(app)/profile/friends/requests/+page.svelte
++++ b/frontend/src/routes/(app)/profile/friends/requests/+page.svelte
+@@ -4,19 +4,13 @@
+ 	import Divider from '#lib/components/ui/Divider.svelte';
+ 	import Notice from '#lib/components/ui/Notice.svelte';
+ 	import Row from '#lib/components/ui/Row.svelte';
++	import Pagination from '#lib/components/ui/Pagination.svelte';
+ 	import type { ActionData, PageData } from './$types';
+ 
+ 	let { data, form }: { data: PageData; form: ActionData | null } = $props();
+ 
+ 	let username = $derived(form?.values?.username ?? '');
+ 
+-	const pageNumbers = $derived.by(() => {
+-		const count = Math.min(5, data.pages);
+-		const start = Math.max(1, Math.min(data.page - 2, data.pages - count + 1));
+-
+-		return Array.from({ length: count }, (_, i) => start + i);
+-	});
+-
+ 	function pageHref(page: number): string {
+ 		return `/profile/friends/requests?tab=${data.tab}&page=${page}`;
+ 	}
+@@ -145,41 +139,5 @@
+ 		</p>
+ 	{/if}
+ 
+-	{#if data.pages > 1}
+-		<nav
+-			aria-label="Requests pagination"
+-			class="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm"
+-		>
+-			{#if data.page > 1}
+-				<a href={pageHref(1)} class="text-ash hover:text-bone">First</a>
+-				<a href={pageHref(data.page - 1)} class="text-ash hover:text-bone"> Previous </a>
+-			{:else}
+-				<span class="text-ash/40">First</span>
+-				<span class="text-ash/40">Previous</span>
+-			{/if}
+-
+-			{#each pageNumbers as number (number)}
+-				<a
+-					href={pageHref(number)}
+-					aria-current={number === data.page ? 'page' : undefined}
+-					class={[
+-						'rounded border px-3 py-1',
+-						number === data.page
+-							? 'border-bronze text-bone'
+-							: 'border-bronze/20 text-ash hover:border-bronze hover:text-bone'
+-					]}
+-				>
+-					{number}
+-				</a>
+-			{/each}
+-
+-			{#if data.page < data.pages}
+-				<a href={pageHref(data.page + 1)} class="text-ash hover:text-bone"> Next </a>
+-				<a href={pageHref(data.pages)} class="text-ash hover:text-bone">Last</a>
+-			{:else}
+-				<span class="text-ash/40">Next</span>
+-				<span class="text-ash/40">Last</span>
+-			{/if}
+-		</nav>
+-	{/if}
++	<Pagination page={data.page} pages={data.pages} {pageHref} label="Requests pagination" />
+ </section>
+diff --git a/frontend/src/routes/(app)/profile/history/+page.svelte b/frontend/src/routes/(app)/profile/history/+page.svelte
+index 249c54d..16ef7a3 100644
+--- a/frontend/src/routes/(app)/profile/history/+page.svelte
++++ b/frontend/src/routes/(app)/profile/history/+page.svelte
+@@ -1,6 +1,7 @@
+ <script lang="ts">
+ 	import MatchRow from '#lib/components/profile/MatchRow.svelte';
+ 	import Button from '#lib/components/ui/Button.svelte';
++	import Pagination from '#lib/components/ui/Pagination.svelte';
+ 	import type { PageData } from './$types';
+ 
+ 	let { data }: { data: PageData } = $props();
+@@ -8,16 +9,6 @@
+ 	const winRate = $derived(
+ 		data.stats.games ? Math.round((data.stats.wins / data.stats.games) * 100) : 0
+ 	);
+-
+-	const pageNumbers = $derived.by(() => {
+-		const current = data.pagination.page;
+-		const total = data.pagination.pages;
+-
+-		const start = Math.max(1, Math.min(current - 2, total - 4));
+-		const end = Math.min(total, start + 4);
+-
+-		return Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
+-	});
+ </script>
+ 
+ <svelte:head>
+@@ -59,73 +50,11 @@
+ 			{/each}
+ 		</ol>
+ 
+-		<!-- maybe we do scrolling! -->
+-
+-		{#if data.pagination.pages > 1}
+-			<nav
+-				aria-label="Duel history pages"
+-				class="mt-5 flex flex-wrap items-center justify-center gap-2"
+-			>
+-				{#if data.pagination.page > 1}
+-					<Button href="/profile/history?page=1" outline variant="secondary" size="sm">
+-						First
+-					</Button>
+-
+-					<Button
+-						href={`/profile/history?page=${data.pagination.page - 1}`}
+-						outline
+-						variant="secondary"
+-						size="sm"
+-					>
+-						Previous
+-					</Button>
+-				{/if}
+-
+-				{#if pageNumbers[0] > 1}
+-					<span class="text-ash">…</span>
+-				{/if}
+-
+-				{#each pageNumbers as pageNumber}
+-					{#if pageNumber === data.pagination.page}
+-						<span aria-current="page" class="rounded border border-bronze px-3 py-1 text-bone">
+-							{pageNumber}
+-						</span>
+-					{:else}
+-						<Button
+-							href={`/profile/history?page=${pageNumber}`}
+-							outline
+-							variant="secondary"
+-							size="sm"
+-						>
+-							{pageNumber}
+-						</Button>
+-					{/if}
+-				{/each}
+-
+-				{#if pageNumbers[pageNumbers.length - 1] < data.pagination.pages}
+-					<span class="text-ash">…</span>
+-				{/if}
+-
+-				{#if data.pagination.page < data.pagination.pages}
+-					<Button
+-						href={`/profile/history?page=${data.pagination.page + 1}`}
+-						outline
+-						variant="secondary"
+-						size="sm"
+-					>
+-						Next
+-					</Button>
+-
+-					<Button
+-						href={`/profile/history?page=${data.pagination.pages}`}
+-						outline
+-						variant="secondary"
+-						size="sm"
+-					>
+-						Last
+-					</Button>
+-				{/if}
+-			</nav>
+-		{/if}
++		<Pagination
++			page={data.pagination.page}
++			pages={data.pagination.pages}
++			pageHref={(page) => `/profile/history?page=${page}`}
++			label="Duel history pages"
++		/>
+ 	{/if}
+ </section>
+diff --git a/frontend/src/routes/(app)/settings/+page.server.ts b/frontend/src/routes/(app)/settings/+page.server.ts
+index b9f6a88..144a802 100644
+--- a/frontend/src/routes/(app)/settings/+page.server.ts
++++ b/frontend/src/routes/(app)/settings/+page.server.ts
+@@ -1,6 +1,6 @@
+ import { error, fail, redirect, type Cookies } from '@sveltejs/kit';
+ import * as v from 'valibot';
+-import { PUBLIC_BACKEND_URL } from '$app/env/public';
++import { avatarSrc, formatDate } from '#lib/server/format.ts';
+ import { profileSchema } from '#lib/schemas/profile.ts';
+ import { resetPasswordSchema } from '#lib/schemas/password-reset.ts';
+ import { twoFactorCodeSchema } from '#lib/schemas/two-factor.ts';
+@@ -57,14 +57,8 @@ export const load: PageServerLoad = async ({ cookies, fetch }) => {
+ 		user: {
+ 			username: me.username,
+ 			email: me.email,
+-			avatarUrl: me.avatar_url?.startsWith('/')
+-				? `${PUBLIC_BACKEND_URL}${me.avatar_url}`
+-				: me.avatar_url,
+-			joined: new Date(me.created_at).toLocaleDateString('en-US', {
+-				month: 'short',
+-				day: 'numeric',
+-				year: 'numeric'
+-			}),
++			avatarUrl: avatarSrc(me.avatar_url),
++			joined: formatDate(me.created_at),
+ 			hasPassword: me.has_password
+ 		},
+ 		twoFactorEnabled: twoFactor.enabled

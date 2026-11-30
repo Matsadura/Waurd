@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.ts';
+import { formatDate } from '#lib/server/format.ts';
 import type { Achievement } from '#lib/types/profile.ts';
 import type { PageServerLoad } from './$types';
 
@@ -60,11 +61,7 @@ export const load: PageServerLoad = async ({ fetch }) => {
 			completed: userProgress?.is_completed ?? false,
 			unlockedAt:
 				userProgress?.is_completed && userProgress.unlocked_at
-					? new Date(userProgress.unlocked_at).toLocaleDateString('en-US', {
-							month: 'short',
-							day: 'numeric',
-							year: 'numeric'
-						})
+					? formatDate(userProgress.unlocked_at)
 					: undefined,
 			rewardPerk: achievement.reward_perk?.name
 		};

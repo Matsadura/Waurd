@@ -1,6 +1,6 @@
 import { error, fail, redirect, type Cookies } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+import { avatarSrc, formatDate } from '#lib/server/format.ts';
 import { profileSchema } from '#lib/schemas/profile.ts';
 import { resetPasswordSchema } from '#lib/schemas/password-reset.ts';
 import { twoFactorCodeSchema } from '#lib/schemas/two-factor.ts';
@@ -57,14 +57,8 @@ export const load: PageServerLoad = async ({ cookies, fetch }) => {
 		user: {
 			username: me.username,
 			email: me.email,
-			avatarUrl: me.avatar_url?.startsWith('/')
-				? `${PUBLIC_BACKEND_URL}${me.avatar_url}`
-				: me.avatar_url,
-			joined: new Date(me.created_at).toLocaleDateString('en-US', {
-				month: 'short',
-				day: 'numeric',
-				year: 'numeric'
-			}),
+			avatarUrl: avatarSrc(me.avatar_url),
+			joined: formatDate(me.created_at),
 			hasPassword: me.has_password
 		},
 		twoFactorEnabled: twoFactor.enabled

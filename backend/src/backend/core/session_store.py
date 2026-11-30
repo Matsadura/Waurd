@@ -58,13 +58,14 @@ class RedisSessionStore:
         await self.redis.expire(self._user_key(session["user_id"]), self.ttl)
         return session
 
-    async def delete_session(self, session_id: str) -> None:
-        """Revoke a single session."""
+    async def delete_session(self, session_id: str) -> str | None:
+        """Revoke a single session; returns its user's id, None if it was gone."""
         data = await self.redis.getdel(self._key(session_id))
-        if data:
-            await self.redis.srem(
-                self._user_key(json.loads(data)["user_id"]), session_id
-            )
+        if not data:
+            return None
+        user_id: str = json.loads(data)["user_id"]
+        await self.redis.srem(self._user_key(user_id), session_id)
+        return user_id
 
     async def delete_all_user_sessions(self, user_id: bytes | str) -> None:
         """Revoke all sessions for a specific user (e.g., password reset)."""

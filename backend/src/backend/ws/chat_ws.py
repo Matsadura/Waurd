@@ -2,8 +2,8 @@
 
 The same socket tells whether a user is online: they are while at least one of
 their tabs has it open. It also carries live notifications (friend requests,
-friends coming online); they aren't saved, so anything missed while offline is
-read from the REST lists instead.
+friends coming online). Friend requests and acceptances are also saved, so a
+player who was away reads them from GET /notifications.
 """
 
 import asyncio
@@ -12,6 +12,7 @@ import uuid
 
 from backend.core.config import settings
 from backend.core.identifiers import user_id_to_bytes, user_id_to_string
+from backend.core.session_store import RedisSessionStore
 from backend.db.session import async_session_maker
 from backend.models.chat import ChannelType, ChatMessage
 from backend.models.friendship import FriendshipStatus
@@ -30,6 +31,7 @@ router = APIRouter()
 MAX_LENGTH = 500
 sockets: dict[str, set[WebSocket]] = {}  # user id -> open chat sockets, one per tab
 presence_lock = asyncio.Lock()
+SIGNED_OUT = 4401  # close code: the session is gone, don't reconnect with it
 
 
 async def push(user_ids: list[str], message: dict) -> None:
@@ -87,7 +89,7 @@ async def save_presence(user: User) -> None:
 
 
 async def notify_friend_request(
-    request_id: int, sender: dict, recipient_id: bytes
+    notification_id: int, request_id: int, sender: dict, recipient_id: bytes
 ) -> None:
     """A request just arrived: tell the recipient."""
     await push(
@@ -95,6 +97,7 @@ async def notify_friend_request(
         {
             "type": "SOCIAL_NOTIFICATION",
             "kind": "FRIEND_REQUEST",
+            "notification_id": notification_id,
             "request_id": request_id,
             "user": sender,
         },
@@ -102,7 +105,7 @@ async def notify_friend_request(
 
 
 async def notify_friend_accepted(
-    request_id: int, accepter: dict, sender_id: bytes
+    notification_id: int, request_id: int, accepter: dict, sender_id: bytes
 ) -> None:
     """The recipient said yes: tell whoever sent the request."""
     await push(
@@ -110,20 +113,32 @@ async def notify_friend_accepted(
         {
             "type": "SOCIAL_NOTIFICATION",
             "kind": "FRIEND_ACCEPTED",
+            "notification_id": notification_id,
             "request_id": request_id,
             "user": accepter,
         },
     )
 
 
-async def disconnect(user_id: bytes) -> None:
-    """Close the user's chat sockets, for when every session is revoked: a
-    socket checks the session only when it connects."""
+async def disconnect(user_id: bytes | str, session_id: str | None = None) -> None:
+    """Close the user's chat sockets when their sessions are revoked: all of
+    them, or only those opened with session_id (a logout)."""
     for socket in list(sockets.get(user_id_to_string(user_id), ())):
+        if session_id is not None and socket.state.session_id != session_id:
+            continue
         try:
-            await socket.close()
+            await socket.close(code=SIGNED_OUT)
         except RuntimeError:
             pass  # already closing
+
+
+async def session_alive(ws: WebSocket) -> bool:
+    """Whether the session this socket was opened with is still valid: it may
+    have expired or been revoked since."""
+    store = RedisSessionStore(
+        ws.app.state.redis, ttl_seconds=settings.SESSION_TTL_SECONDS
+    )
+    return await store.get_session(ws.state.session_id) is not None
 
 
 async def reset_online_status() -> None:
@@ -210,6 +225,7 @@ async def chat(ws: WebSocket) -> None:
         return
 
     await ws.accept()
+    ws.state.session_id = ws.cookies.get(settings.SESSION_COOKIE_NAME)
     user_id = user_id_to_string(user.id)  # the same spelling the recipients use
     mine = sockets.setdefault(user_id, set())
     mine.add(ws)
@@ -218,7 +234,11 @@ async def chat(ws: WebSocket) -> None:
             await save_presence(user)
         while True:
             try:
-                await send(user, await ws.receive_json())
+                message = await ws.receive_json()
+                if not await session_alive(ws):
+                    await ws.close(code=SIGNED_OUT)
+                    break
+                await send(user, message)
             except (ValueError, KeyError, TypeError) as error:
                 await ws.send_json({"type": "CHAT_REJECTED", "reason": str(error)})
     except WebSocketDisconnect:

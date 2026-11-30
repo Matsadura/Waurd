@@ -1,7 +1,9 @@
 import enum
 from datetime import datetime
 
+from backend.core.identifiers import user_id_to_string
 from backend.models.friendship import FriendshipStatus
+from backend.models.user import User
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -13,6 +15,16 @@ class FriendUserResponse(BaseModel):
     last_seen_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+def friend_user_response(user: User) -> FriendUserResponse:
+    return FriendUserResponse(
+        id=user_id_to_string(user.id),
+        username=user.username,
+        avatar_url=user.avatar_url,
+        is_online=user.is_online,
+        last_seen_at=user.last_seen_at,
+    )
 
 
 class PendingRequestResponse(FriendUserResponse):

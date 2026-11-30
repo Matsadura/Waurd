@@ -6,7 +6,12 @@ from backend.db.session import get_db
 from backend.models.user import User
 from backend.repositories.chat import ChatRepository
 from backend.repositories.match import MatchRepository
-from backend.schemas.chat import ChatMessageResponse, chat_message_response
+from backend.schemas.chat import (
+    ChatMessageResponse,
+    ConversationResponse,
+    chat_message_response,
+)
+from backend.schemas.friendship import friend_user_response
 from backend.schemas.pagination import PaginatedResponse
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +37,33 @@ async def global_history(
 ):
     messages, total = await ChatRepository(db).global_messages((page - 1) * size, size)
     return page_of(messages, total, page, size)
+
+
+@router.get(
+    "/conversations",
+    response_model=PaginatedResponse[ConversationResponse],
+    summary="Players you've exchanged direct messages with, latest first",
+)
+async def conversations(
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    size: int = Query(20, ge=1, le=100, description="Conversations per page"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """One entry per player, with the latest message either of you sent."""
+    messages, total = await ChatRepository(db).conversations(
+        current_user.id, (page - 1) * size, size
+    )
+    items = [
+        ConversationResponse(
+            user=friend_user_response(
+                m.receiver if m.sender_id == current_user.id else m.sender
+            ),
+            last_message=chat_message_response(m, m.sender.username),
+        )
+        for m in messages
+    ]
+    return PaginatedResponse.create(items=items, total=total, page=page, size=size)
 
 
 @router.get(

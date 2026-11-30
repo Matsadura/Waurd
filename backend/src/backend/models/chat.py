@@ -41,7 +41,6 @@ class ChatMessage(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # The global chat for testing purposes. will be removed .
     # FK 2: Receiver -> references users.id (Optional for GLOBAL/MATCH chat)
     receiver_id: Mapped[bytes | None] = mapped_column(
         BINARY(16),

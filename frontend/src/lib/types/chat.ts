@@ -35,6 +35,7 @@ export type ChatEvent =
 	  }
 	| {
 			type: 'SOCIAL_NOTIFICATION';
+			notification_id: number;
 			kind: 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED';
 			request_id: number;
 			user: {

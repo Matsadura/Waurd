@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { api, errorMessage, SESSION_COOKIE, CSRF_COOKIE } from '#lib/server/api.ts';
+import { api, errorMessage, CSRF_COOKIE } from '#lib/server/api.ts';
 import type { Actions, PageServerLoad } from './$types';
 import {
 	toFriend,
@@ -71,10 +71,6 @@ export const load: PageServerLoad = async ({ fetch, parent, url }) => {
 
 export const actions = {
 	removeFriend: async ({ request, fetch, cookies }) => {
-		if (!cookies.get(SESSION_COOKIE)) {
-			redirect(303, '/login');
-		}
-
 		const section = 'removeFriend';
 		const data = await request.formData();
 		const friendId = String(data.get('friendId') ?? '');

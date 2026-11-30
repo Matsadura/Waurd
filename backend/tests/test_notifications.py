@@ -91,6 +91,30 @@ class TestFriendRequests:
         assert (await notifications(alice_client))["items"] == []
 
 
+class TestPresence:
+    async def test_shown_only_for_friends(
+        self, alice_client, bob_client, alice, bob, session_maker
+    ) -> None:
+        from backend.models import User
+
+        async with session_maker() as db:
+            for user in (alice, bob):
+                (await db.get(User, user.id)).is_online = True
+            await db.commit()
+        request_id = await send_request(alice_client, "bob")
+
+        [request] = (await notifications(bob_client))["items"]
+        await bob_client.patch(
+            f"/friends/requests/{request_id}", json={"action": "ACCEPTED"}
+        )
+        [accepted] = (await notifications(alice_client))["items"]
+        [now_friends] = (await notifications(bob_client))["items"]
+
+        assert request["user"]["is_online"] is None  # a stranger, then
+        assert accepted["user"]["is_online"] is True
+        assert now_friends["user"]["is_online"] is True
+
+
 class TestReadingThem:
     async def test_newest_first_in_pages(
         self, alice_client, bob_client, carol_client

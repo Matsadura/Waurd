@@ -398,7 +398,7 @@ class TestConversations:
             "id": uid(bob),
             "username": "bob",
             "avatar_url": None,
-            "is_online": False,
+            "is_online": None,  # not a friend: hidden
             "last_seen_at": None,
         }
         assert first["last_message"]["sender_username"] == "bob"
@@ -414,6 +414,28 @@ class TestConversations:
             "bob",
             "yo",
         )
+
+    @pytest.mark.parametrize(
+        ("status", "sees"),
+        [
+            (FriendshipStatus.ACCEPTED, True),
+            (FriendshipStatus.PENDING, False),
+            (FriendshipStatus.BLOCKED, False),
+        ],
+    )
+    async def test_only_friends_show_whether_they_are_online(
+        self, alice_client, alice, bob, make_friendship, session_maker, status, sees
+    ) -> None:
+        await make_friendship(alice, bob, status)
+        async with session_maker() as db:
+            row = await db.get(User, bob.id)
+            row.is_online = True
+            await db.commit()
+        await add_messages(session_maker, dm(bob, alice, "hi"))
+
+        [only] = (await alice_client.get("/chat/conversations")).json()["items"]
+
+        assert only["user"]["is_online"] is (True if sees else None)
 
     async def test_pages(self, alice_client, alice, bob, carol, session_maker) -> None:
         await add_messages(session_maker, dm(bob, alice, "1"), dm(carol, alice, "2"))
@@ -644,3 +666,45 @@ class TestSignedOutSockets:
                 return len((await db.execute(select(ChatMessage))).all())
 
         assert asyncio.run(count()) == 0
+
+    def test_an_idle_socket_whose_session_expired_gets_nothing(
+        self, client, real_sessions, alice, bob, redis, monkeypatch
+    ) -> None:  # type: ignore[no-untyped-def]
+        log_in(client, alice)
+        with connect(client, alice) as listening:
+            online(1)
+            client.portal.call(redis.flushall)  # alice's session expired
+            monkeypatch.setattr(chat_ws, "RECHECK_SECONDS", 0)
+
+            client.portal.call(
+                chat_ws.push, [uid(alice)], {"type": "CHAT_MESSAGE", "text": "psst"}
+            )
+
+            assert close_code(listening) == chat_ws.SIGNED_OUT
+
+    def test_listening_is_checked_once_a_minute_at_most(
+        self, client, real_sessions, alice, redis
+    ) -> None:  # type: ignore[no-untyped-def]
+        log_in(client, alice)
+        with connect(client, alice) as listening:
+            online(1)
+            client.portal.call(redis.flushall)
+
+            client.portal.call(
+                chat_ws.push, [uid(alice)], {"type": "CHAT_MESSAGE", "text": "hi"}
+            )
+
+            # checked when it connected: not again yet
+            assert receive(listening)["text"] == "hi"
+
+
+async def test_checking_a_session_does_not_extend_it(redis) -> None:
+    from backend.core.session_store import RedisSessionStore
+
+    store = RedisSessionStore(redis, ttl_seconds=100)
+    session_id = await store.create_session(uuid.uuid4().bytes)
+    await redis.expire(f"session:{session_id}", 5)
+
+    assert await store.session_exists(session_id)
+    assert await redis.ttl(f"session:{session_id}") <= 5
+    assert not await store.session_exists("gone")

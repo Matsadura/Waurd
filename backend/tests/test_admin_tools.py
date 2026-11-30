@@ -1,8 +1,10 @@
 """Game master tools: suspensions, support actions, the audit log, the dashboard,
 user filters, stuck matches and chat moderation."""
 
+import time
 import uuid
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -67,6 +69,8 @@ class Socket:
     def __init__(self) -> None:
         self.sent: list[dict] = []
         self.closed = False
+        # its session was just checked, as when it connected
+        self.state = SimpleNamespace(checked_at=time.monotonic())
 
     async def send_json(self, message: dict) -> None:
         self.sent.append(message)

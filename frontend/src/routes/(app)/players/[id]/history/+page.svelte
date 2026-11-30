@@ -1,6 +1,5 @@
 <script lang="ts">
 	import MatchRow from '#lib/components/profile/MatchRow.svelte';
-	import Button from '#lib/components/ui/Button.svelte';
 	import Pagination from '#lib/components/ui/Pagination.svelte';
 	import type { PageData } from './$types';
 

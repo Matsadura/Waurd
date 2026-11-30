@@ -26,7 +26,7 @@
 						const match = await res.json();
 
 						if (match.status === 'ACTIVE') {
-							await goto('/battle/arena');
+							await goto(`/battle/${match.id}`);
 						} else if (match.status !== 'WAITING') {
 							await goto('/play');
 						}

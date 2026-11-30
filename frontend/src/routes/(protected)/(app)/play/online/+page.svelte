@@ -31,7 +31,7 @@
 							(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
 							ticket.matched_match_id
 						) {
-							await goto('/battle/arena');
+							await goto(`/battle/${ticket.matched_match_id}`);
 						} else if (ticket.status === 'WAITING') {
 							await goto('/play/friend');
 						}

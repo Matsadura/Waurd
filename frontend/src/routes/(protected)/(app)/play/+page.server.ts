@@ -35,7 +35,7 @@ export const load: PageServerLoad = async ({ fetch }) => {
 			(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
 			ticket.matched_match_id
 		) {
-			redirect(302, '/battle/arena');
+			redirect(302, `/battle/${ticket.matched_match_id}`);
 		}
 	} else if (res.status !== 404) {
 		statusError = await errorText(res);
@@ -61,7 +61,7 @@ export const actions: Actions = {
 			const ticket = await res.json();
 
 			if (ticket.matched_match_id) {
-				redirect(303, '/battle/arena');
+				redirect(303, `/battle/${ticket.matched_match_id}`);
 			} else {
 				redirect(303, '/play/online');
 			}
@@ -103,7 +103,7 @@ export const actions: Actions = {
 			const match = await res.json();
 
 			if (match.id) {
-				redirect(303, '/battle/arena');
+				redirect(303, `/battle/${match.id}`);
 			} else {
 				redirect(303, '/play');
 			}

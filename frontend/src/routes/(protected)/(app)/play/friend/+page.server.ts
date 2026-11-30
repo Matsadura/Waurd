@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ fetch }) => {
 			(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
 			ticket.matched_match_id
 		) {
-			redirect(302, '/battle/arena');
+			redirect(302, `/battle/${ticket.matched_match_id}`);
 		} else if (ticket.status !== 'WAITING') {
 			redirect(302, '/play');
 		} else {

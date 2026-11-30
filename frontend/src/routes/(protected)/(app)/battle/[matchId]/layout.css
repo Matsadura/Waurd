@@ -90,21 +90,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
 	.suspanse-pulse::before,
 	.suspanse-pulse::after {
 		animation: none;
 		opacity: 0.5;
 		transform: none;
 	}
+
 	.pulse,
 	.pulse::after,
 	.pulse::after {
 		animation: none;
 	}
-}
-
-[data-dragging] {
-	z-index: 99;
-	scale: 1;
-	transition: none;
 }

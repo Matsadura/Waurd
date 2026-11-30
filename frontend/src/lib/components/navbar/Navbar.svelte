@@ -16,6 +16,7 @@
 	let mobileMenuOpen = $state(false);
 	let profileMenuOpen = $state(false);
 	const username = page.data.user.username; // TODO: Replace with authenticated user data.
+	const gameMaster = page.data.user.role === 'GAME_MASTER';
 
 	function openMobileMenu() {
 		profileMenuOpen = false;
@@ -122,7 +123,12 @@
 				></span>
 			</button>
 
-			<ProfileMenu bind:open={profileMenuOpen} {username} ontoggle={toggleProfileMenu} />
+			<ProfileMenu
+				bind:open={profileMenuOpen}
+				{username}
+				{gameMaster}
+				ontoggle={toggleProfileMenu}
+			/>
 		</div>
 	</div>
 </nav>

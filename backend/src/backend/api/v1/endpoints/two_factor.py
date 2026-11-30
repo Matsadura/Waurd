@@ -15,6 +15,7 @@ from backend.core.exceptions import (
 )
 from backend.core.identifiers import user_id_to_bytes
 from backend.core.session_store import RedisSessionStore
+from backend.core.suspension import ensure_not_suspended
 from backend.core.two_factor import (
     CodeCheck,
     TwoFactorAction,
@@ -211,6 +212,7 @@ async def verify_login(
     user = await UserRepository(db).get_by_id(user_id_to_bytes(user_id))
     if not user:
         raise UnauthorizedException("Verification code expired. Log in again.")
+    ensure_not_suspended(user)  # suspended between the password and the code
 
     session_id = await session_store.create_session(user.id)
     set_session_cookies(response, session_id)

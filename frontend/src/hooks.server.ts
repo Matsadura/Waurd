@@ -2,7 +2,7 @@ import type { Handle, HandleFetch } from '@sveltejs/kit/hooks';
 import { BACKEND_URL } from '$app/env/private';
 import { PUBLIC_BACKEND_URL } from '$app/env/public';
 import { CSRF_COOKIE, SESSION_COOKIE, api } from '#lib/server/api.ts';
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 
 const backendOrigin = new URL(BACKEND_URL).origin;
 const safeMethods = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
@@ -38,10 +38,24 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 
 	if (event.cookies.get(SESSION_COOKIE)) {
-		const response = await event.fetch(api('/users/me'));
+		let response: Response;
+
+		try {
+			response = await event.fetch(api('/users/me'), {
+				signal: AbortSignal.timeout(5000)
+			});
+		} catch {
+			error(503, 'The server is temporarily unavailable. Please try again.');
+		}
 
 		if (response.ok) {
-			event.locals.user = await response.json();
+			try {
+				event.locals.user = await response.json();
+			} catch {
+				error(502, 'Invalid response from the server.');
+			}
+		} else if (response.status !== 401 && response.status !== 403) {
+			error(503, 'Could not verify your session. Please try again.');
 		}
 	}
 

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Navbar from '#lib/components/navbar/Navbar.svelte';
-	import Frame from '#lib/components/ui/Frame.svelte';
 
 	let { children } = $props();
 </script>

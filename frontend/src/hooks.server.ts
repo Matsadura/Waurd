@@ -62,9 +62,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isProtected = event.route.id?.startsWith('/(protected)/');
 
 	if (isProtected && !event.locals.user) {
-		const destination = event.url.pathname + event.url.search;
-
-		redirect(303, `/login?redirectTo=${encodeURIComponent(destination)}`);
+		redirect(303, '/login');
 	}
 
 	return resolve(event);

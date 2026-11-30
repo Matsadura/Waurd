@@ -33,6 +33,7 @@ from backend.repositories.user import UserRepository
 from backend.schemas.auth import LoginRequest
 from backend.schemas.two_factor import TwoFactorChallengeResponse
 from backend.schemas.user import UserCreateRequest, UserResponse
+from backend.ws.chat_ws import disconnect
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -291,7 +292,9 @@ async def logout(
 ) -> None:
     """Invalidate the current session and clear cookies."""
     if session_id:
-        await session_store.delete_session(session_id)
+        user_id = await session_store.delete_session(session_id)
+        if user_id:  # its chat sockets, open in other tabs too
+            await disconnect(user_id, session_id)
 
     response.delete_cookie(key=settings.SESSION_COOKIE_NAME, path="/")
     response.delete_cookie(key=settings.CSRF_COOKIE_NAME, path="/")

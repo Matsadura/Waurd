@@ -14,6 +14,12 @@ from backend.core.identifiers import user_id_to_bytes, user_id_to_string
 from backend.core.matchmaking_store import MatchmakingQueueStore
 from backend.db.session import get_db
 from backend.models.user import User
+from backend.game.achievements import ACHIEVEMENTS
+from backend.game.calculations import level_progress, xp_to_next
+from backend.game.models import Glyph
+from backend.game.rules import attack_of
+from backend.models.match import Match
+from backend.models.match_result import MatchResult
 from backend.repositories.match import MatchRepository, MatchStatus
 from backend.repositories.user import UserRepository
 from backend.repositories.user_stats import UserStatsRepository
@@ -24,7 +30,12 @@ from backend.schemas.matchmaking import (
     MatchCastResponse,
     MatchDetailResponse,
     MatchPlayerResponse,
+    AchievementProgressResponse,
+    LevelProgressResponse,
+    MatchResultResponse,
     MatchStatusEnum,
+    ResultSideResponse,
+    WordOfTheDuelResponse,
     QueueJoinRequest,
     QueueLeaveRequest,
     QueueStatusEnum,
@@ -33,6 +44,7 @@ from backend.schemas.matchmaking import (
 from backend.ws.match_ws import resign_live
 from fastapi import APIRouter, Depends, Request, status
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/matchmaking", tags=["Matchmaking & Matches"])
@@ -347,6 +359,136 @@ async def get_match_casts(
         )
         for cast in casts
     ]
+
+
+@router.get(
+    "/matches/{match_id}/result",
+    response_model=MatchResultResponse,
+    status_code=status.HTTP_200_OK,
+    summary="A finished match's result, for one of its players",
+)
+async def get_match_result(
+    match_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Outcome, Elo, XP and level, achievements moved forward, the word of the
+    duel and each side's numbers. Only the match's two players can read it: it
+    holds their own progress."""
+    try:
+        match_bytes = user_id_to_bytes(match_id)
+    except ValueError:
+        raise BadRequestException("Invalid match UUID format")
+
+    match = await MatchRepository(db).get_match_by_id(match_bytes)
+    if match is None or current_user.id not in (match.player1_id, match.player2_id):
+        raise EntityNotFoundException("Match not found")
+    if match.status != MatchStatus.FINISHED:
+        raise BadRequestException("This match has no result: it isn't finished")
+    return await _result(db, match, current_user.id)
+
+
+async def _result(db: AsyncSession, match: Match, me: bytes) -> MatchResultResponse:
+    """Build the result screen's data from the match row, its casts and each
+    player's saved match_results row."""
+    seat = 0 if match.player1_id == me else 1
+    ids = (match.player1_id, match.player2_id)
+    users = UserRepository(db)
+    players = [await users.get_by_id(i) for i in ids]
+    saved = {
+        row.user_id: row
+        for row in await db.scalars(
+            select(MatchResult).where(MatchResult.match_id == match.id)
+        )
+    }
+    casts = await MatchRepository(db).get_casts_for_match(match.id)
+
+    def side(i: int) -> ResultSideResponse:
+        user, mine = players[i], [c for c in casts if c.player_id == ids[i]]
+        row = saved.get(ids[i])
+        return ResultSideResponse(
+            player=MatchPlayerResponse(
+                id=user_id_to_string(ids[i]),
+                username=user.username if user else "Unknown Player",
+                avatar_url=user.avatar_url if user else None,
+            ),
+            final_hp=(match.player1_final_hp, match.player2_final_hp)[i],
+            elo_before=(match.player1_elo_before, match.player2_elo_before)[i],
+            elo_after=(match.player1_elo_after, match.player2_elo_after)[i],
+            words_cast=len(mine),
+            damage_dealt=sum(c.damage_dealt for c in mine),
+            time_left_seconds=row.time_left_seconds if row else None,
+            perks_used=row.perks_used if row else None,
+        )
+
+    # the word of the duel: the highest score by either player, the earlier on a tie
+    best = None
+    for cast in casts:
+        glyphs = [Glyph(**g) for g in (cast.glyphs_payload or {}).get("glyphs", [])]
+        score = attack_of(glyphs)
+        if score > 0 and (best is None or score > best[0]):
+            best = (score, cast)
+    word = None
+    if best is not None:
+        score, cast = best
+        stats = await UserStatsRepository(db).get_by_id(me)
+        word = WordOfTheDuelResponse(
+            word=cast.word_played,
+            score=score,
+            turn_number=cast.turn_number,
+            player_id=user_id_to_string(cast.player_id),
+            personal_best=cast.player_id == me
+            and stats is not None
+            and stats.highest_scoring_word == cast.word_played
+            and stats.highest_word_score == score,
+        )
+
+    progress, achievements = None, []
+    row = saved.get(me)
+    if row is not None:
+        level_after, into = level_progress(row.xp_after)
+        progress = LevelProgressResponse(
+            xp_gained=row.xp_after - row.xp_before,
+            xp_before=row.xp_before,
+            xp_after=row.xp_after,
+            level_before=level_progress(row.xp_before)[0],
+            level_after=level_after,
+            xp_into_level=into,
+            xp_for_next_level=xp_to_next(level_after),
+        )
+        known = {a.id: a for a in ACHIEVEMENTS}
+        for moved in row.achievements:
+            a = known.get(moved["id"])
+            if a is None:  # removed from the list since
+                continue
+            achievements.append(
+                AchievementProgressResponse(
+                    id=a.id,
+                    name=a.name,
+                    description=a.description,
+                    xp_reward=a.xp_reward,
+                    reward_perk_id=a.reward_perk_id,
+                    target_value=a.target_value,
+                    progress_before=moved["before"],
+                    progress_after=moved["after"],
+                    completed=moved["after"] >= a.target_value,
+                )
+            )
+
+    return MatchResultResponse(
+        match_id=user_id_to_string(match.id),
+        end_reason=match.end_reason.value if match.end_reason else None,
+        winner_id=user_id_to_string(match.winner_id) if match.winner_id else None,
+        you_won=match.winner_id == me,
+        total_turns=match.total_turns or 0,
+        duration_seconds=match.duration_seconds or 0,
+        time_control_seconds=match.time_control_seconds,
+        you=side(seat),
+        opponent=side(1 - seat),
+        word_of_the_duel=word,
+        progress=progress,
+        achievements=achievements,
+    )
 
 
 @router.delete(

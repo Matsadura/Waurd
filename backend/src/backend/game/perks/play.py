@@ -109,6 +109,7 @@ def apply(match: Match, player_index: int, instance_id: int, position: int) -> b
         match.log.append(f"{name}'s {perk.name} had no effect")
         return False
     instance.uses += 1
+    player.perks_used += 1
     if instance.durability is not None:
         instance.durability -= 1
     match.log.append(f"{name} used {perk.name} on {letter}")

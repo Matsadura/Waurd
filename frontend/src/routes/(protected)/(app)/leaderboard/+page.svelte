@@ -195,9 +195,9 @@
 
 									{#snippet subtitle()}
 										Cast by {entry.username}{#if isCurrentUser}
-											<span> (you)</span>
+											{' '}(you)
 										{/if}{#if entry.playedAt}
-											· {entry.playedAt}
+											{' '}· {entry.playedAt}
 										{/if}
 									{/snippet}
 

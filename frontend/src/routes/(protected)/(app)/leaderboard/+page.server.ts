@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { PUBLIC_BACKEND_URL } from '$app/env/public';
-import { api, errorMessage, SESSION_COOKIE } from '#lib/server/api.ts';
+import { api, errorMessage } from '#lib/server/api.ts';
 import type { PageServerLoad } from './$types';
 
 const LEADERBOARD_FILTERS = ['elo', 'level', 'damage', 'words', 'win_streak', 'heal'] as const;
@@ -81,11 +81,8 @@ function formatPlayedAt(isoDate: string): string {
 	});
 }
 
-export const load: PageServerLoad = async ({ cookies, fetch, locals, url }) => {
-	if (!cookies.get(SESSION_COOKIE) || !locals.user) {
-		redirect(303, `/login?redirectTo=${encodeURIComponent(url.pathname + url.search)}`);
-	}
-
+export const load: PageServerLoad = async ({ fetch, locals, url }) => {
+	const currentUserId = locals.user?.id ?? '';
 	const filterBy = parseFilter(url.searchParams.get('filter_by'));
 	const currentPage = parsePage(url.searchParams.get('page'));
 	const offset = (currentPage - 1) * PAGE_SIZE;
@@ -109,13 +106,13 @@ export const load: PageServerLoad = async ({ cookies, fetch, locals, url }) => {
 			total: 0,
 			playerItems: [] as PlayerLeaderboardEntry[],
 			wordItems: [] as WordLeaderboardEntry[],
-			currentUserId: locals.user.id,
+			currentUserId,
 			error: 'Cannot connect to the server. Please try again.'
 		};
 	}
 
 	if (response.status === 401) {
-		redirect(303, `/login?redirectTo=${encodeURIComponent(url.pathname + url.search)}`);
+		redirect(303, '/login');
 	}
 
 	if (!response.ok) {
@@ -127,7 +124,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, locals, url }) => {
 			total: 0,
 			playerItems: [] as PlayerLeaderboardEntry[],
 			wordItems: [] as WordLeaderboardEntry[],
-			currentUserId: locals.user.id,
+			currentUserId,
 			error: await errorMessage(response, 'Could not load the leaderboard.')
 		};
 	}
@@ -153,7 +150,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, locals, url }) => {
 			total: payload.total,
 			playerItems: [] as PlayerLeaderboardEntry[],
 			wordItems,
-			currentUserId: locals.user.id,
+			currentUserId,
 			error: null as string | null
 		};
 	}
@@ -177,7 +174,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, locals, url }) => {
 		total: payload.total,
 		playerItems,
 		wordItems: [] as WordLeaderboardEntry[],
-		currentUserId: locals.user.id,
+		currentUserId,
 		error: null as string | null
 	};
 };

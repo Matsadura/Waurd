@@ -43,6 +43,7 @@ sockets: dict[str, dict[int, WebSocket]] = {}
 clocks: dict[str, asyncio.Task] = {}
 
 timers: dict[tuple[str, int], asyncio.Task] = {}
+ending: set[str] = set()  # matches being saved, still in `matches` meanwhile
 
 
 def stop_clock(match_id: str) -> None:
@@ -64,14 +65,19 @@ async def user_id_from_cookie(ws: WebSocket) -> str | None:
 
 
 async def end_match(app: FastAPI, match_id: str, match: Match) -> None:
-    if matches.pop(match_id, None) is None:
+    # The match stays in memory until it's saved: until then the row is still
+    # ACTIVE, and a player reconnecting must find this match, not start anew.
+    if match_id in ending or matches.get(match_id) is not match:
         return  # already ended
+    ending.add(match_id)
     stop_clock(match_id)
     try:
         await save_result(app, match_id, match)
     except Exception:
         logger.exception("Could not save result of match %s", match_id)
-    matches.pop(match_id, None)
+    finally:
+        ending.discard(match_id)
+        matches.pop(match_id, None)
 
 
 async def resign_live(app: FastAPI, match_id: str, user_id: str) -> bool:
@@ -82,6 +88,9 @@ async def resign_live(app: FastAPI, match_id: str, user_id: str) -> bool:
     me = await seat_in_match(match_id, user_id)
     if me is None:
         return False
+    if match.turn == 0:  # never started: no winner and no rating change
+        await abort(app, match_id)
+        return True
     await apply_clock(app, match_id, match)
     if match.winner is None:  # the clock may have just ended it
         resign(match, me)
@@ -354,6 +363,8 @@ async def play(ws: WebSocket, match_id: str) -> None:
                 message = await ws.receive_json()
                 if match.turn == 0:
                     raise ValueError("Waiting for the other player.")
+                if match.winner is not None:
+                    raise ValueError("Match is already over.")
                 # Time may have run out before this message arrived: settle that first.
                 await apply_clock(ws.app, match_id, match)
                 if message["type"] == "CAST_WORD":

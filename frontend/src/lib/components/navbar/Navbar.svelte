@@ -4,8 +4,8 @@
 	import ProfileMenu from './ProfileMenu.svelte';
 	import MobileNav from './MobileNav.svelte';
 	import Button from '../ui/Button.svelte';
-	import { goto, refreshAll } from '$app/navigation';
-	import { APIFetch } from '#lib/utils/APIFetch.ts';
+
+	let { user }: { user: App.User | null } = $props();
 
 	const navLinks = [
 		{ href: '/play', label: 'PLAY', icon: 'gamepad-2' },
@@ -15,7 +15,8 @@
 
 	let mobileMenuOpen = $state(false);
 	let profileMenuOpen = $state(false);
-	const username = page.data.user.username; // TODO: Replace with authenticated user data.
+	const username = $derived(user?.username ?? '');
+	const gameMaster = $derived(user?.role === 'GAME_MASTER');
 
 	function openMobileMenu() {
 		profileMenuOpen = false;
@@ -122,7 +123,12 @@
 				></span>
 			</button>
 
-			<ProfileMenu bind:open={profileMenuOpen} {username} ontoggle={toggleProfileMenu} />
+			<ProfileMenu
+				bind:open={profileMenuOpen}
+				{username}
+				{gameMaster}
+				ontoggle={toggleProfileMenu}
+			/>
 		</div>
 	</div>
 </nav>

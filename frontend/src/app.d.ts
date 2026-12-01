@@ -18,6 +18,12 @@ declare global {
 			level: number;
 			xp_into_level: number;
 			xp_for_next_level: number;
+			avatar_url: string | null;
+			created_at: string;
+			level: number;
+			xp_into_level: number;
+			xp_for_next_level: number;
+			role: 'USER' | 'GAME_MASTER';
 		}
 
 		interface Locals {

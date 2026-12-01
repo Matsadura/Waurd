@@ -11,10 +11,12 @@ from backend.core.exceptions import ForbiddenException, UnauthorizedException
 from backend.core.identifiers import user_id_to_bytes
 from backend.core.password_reset import PasswordResetStore
 from backend.core.session_store import RedisSessionStore
+from backend.core.suspension import ensure_not_suspended
 from backend.core.two_factor import TwoFactorStore
 from backend.db.session import get_db
 from backend.models.user import User, UserRole
 from backend.repositories.user import UserRepository
+from backend.ws.chat_ws import disconnect
 
 cookie_scheme = APIKeyCookie(name=settings.SESSION_COOKIE_NAME, auto_error=False)
 
@@ -47,6 +49,12 @@ def get_password_reset_store(
     )
 
 
+async def sign_out_everywhere(store: RedisSessionStore, user_id: bytes) -> None:
+    """Revoke all the user's sessions and close their open chat sockets."""
+    await store.delete_all_user_sessions(user_id)
+    await disconnect(user_id)
+
+
 async def get_current_user(
     session_id: str | None = Depends(cookie_scheme),
     session_store: RedisSessionStore = Depends(get_session_store),
@@ -64,6 +72,7 @@ async def get_current_user(
     user = await user_repo.get_by_id(user_id_to_bytes(session_data["user_id"]))
     if not user:
         raise UnauthorizedException("User not found")
+    ensure_not_suspended(user)  # their sessions were revoked; this closes any race
     return user
 
 

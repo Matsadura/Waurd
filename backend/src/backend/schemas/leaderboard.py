@@ -8,6 +8,7 @@ class LeaderboardFilter(enum.StrEnum):
     """What ?filter_by= ranks on."""
 
     ELO = "elo"
+    LEVEL = "level"
     WORDS = "words"
     DAMAGE = "damage"
     WIN_STREAK = "win_streak"
@@ -15,7 +16,7 @@ class LeaderboardFilter(enum.StrEnum):
 
 
 class PlayerLeaderboardEntry(BaseModel):
-    """One player on the elo, damage, win_streak or heal board."""
+    """One player on the elo, level, damage, win_streak or heal board."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -25,8 +26,8 @@ class PlayerLeaderboardEntry(BaseModel):
     avatar_url: str | None = Field(default=None, description="Player avatar URL")
     value: int = Field(
         ...,
-        description="What the board ranks on: Elo rating, lifetime damage, "
-        "best win streak or highest heal",
+        description="What the board ranks on: Elo rating, player level, "
+        "lifetime damage, best win streak or highest heal",
     )
     matches_played: int = Field(..., description="Total matches played")
 

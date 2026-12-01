@@ -1,7 +1,8 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit/hooks';
 import { BACKEND_URL } from '$app/env/private';
 import { PUBLIC_BACKEND_URL } from '$app/env/public';
-import { CSRF_COOKIE } from '#lib/server/api.ts';
+import { CSRF_COOKIE, SESSION_COOKIE, api } from '#lib/server/api.ts';
+import { error, redirect } from '@sveltejs/kit';
 
 const backendOrigin = new URL(BACKEND_URL).origin;
 const safeMethods = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
@@ -34,14 +35,35 @@ export const handleFetch: HandleFetch = async ({ event, request, fetch }) => {
 
 /** Hook to handle user auth */
 export const handle: Handle = async ({ event, resolve }) => {
-	// Skip the backend call if the browser sent no cookies at all
-	if (!event.request.headers.get('cookie')) {
-		event.locals.user = null;
-		return resolve(event);
+	event.locals.user = null;
+
+	if (event.cookies.get(SESSION_COOKIE)) {
+		let response: Response;
+
+		try {
+			response = await event.fetch(api('/users/me'), {
+				signal: AbortSignal.timeout(5000)
+			});
+		} catch {
+			error(503, 'The server is temporarily unavailable. Please try again.');
+		}
+
+		if (response.ok) {
+			try {
+				event.locals.user = await response.json();
+			} catch {
+				error(502, 'Invalid response from the server.');
+			}
+		} else if (response.status !== 401 && response.status !== 403) {
+			error(503, 'Could not verify your session. Please try again.');
+		}
 	}
 
-	const res = await event.fetch(`${PUBLIC_BACKEND_URL}/api/v1/users/me`);
-	event.locals.user = res.ok ? await res.json() : null;
+	const isProtected = event.route.id?.startsWith('/(protected)/');
+
+	if (isProtected && !event.locals.user) {
+		redirect(303, '/login');
+	}
 
 	return resolve(event);
 };

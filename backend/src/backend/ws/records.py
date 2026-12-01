@@ -17,6 +17,7 @@ from backend.game.rules import attack_of
 from backend.models.match import Match as MatchRecord
 from backend.models.achievements import Achievement
 from backend.models.match import MatchCast, MatchStatus
+from backend.models.match_result import MatchResult
 from backend.models.perk import ModificationType, Perk, Rarity, TargetGlyphType
 from backend.models.user_achievements import UserAchievement
 from backend.models.user_loadout import UserLoadout
@@ -69,9 +70,11 @@ async def final_result(match_id: str, user_id: str) -> dict | None:
     }
 
 
-async def update_stats(db: AsyncSession, record: MatchRecord, match: Match) -> None:
+async def update_stats(
+    db: AsyncSession, record: MatchRecord, match: Match
+) -> tuple[int, int]:
     """Wins, losses, streaks, damage, best word and heal, Elo and XP for both
-    players, plus the Elo history."""
+    players, plus the Elo history. Returns each player's XP before the match."""
     stats = UserStatsRepository(db)
     p1 = await stats.get_by_id(record.player1_id)
     p2 = await stats.get_by_id(record.player2_id)
@@ -80,6 +83,7 @@ async def update_stats(db: AsyncSession, record: MatchRecord, match: Match) -> N
     user1 = await user_repo.get_by_id(record.player1_id)
     user2 = await user_repo.get_by_id(record.player2_id)
 
+    xp_before = (user1.xp, user2.xp)
     record.player1_elo_before = p1.rating_elo
     record.player2_elo_before = p2.rating_elo
 
@@ -118,6 +122,7 @@ async def update_stats(db: AsyncSession, record: MatchRecord, match: Match) -> N
 
     record.player1_elo_after = p1.rating_elo
     record.player2_elo_after = p2.rating_elo
+    return xp_before
 
 
 async def match_setup(
@@ -188,14 +193,27 @@ async def save_result(app: FastAPI, match_id: str, match: Match) -> None:
     try:
         async with async_session_maker() as db:
             record = await MatchRepository(db).get_match_by_id(match_id_bytes)
-            await update_stats(db, record, match)
+            xp_before = await update_stats(db, record, match)
             await db.commit()
         async with async_session_maker() as db:
             db.add_all(cast_rows(match_id_bytes, player_ids, match))
             await db.commit()
         async with async_session_maker() as db:
-            for player_id in player_ids:
-                await record_achievements(db, player_id)
+            users = UserRepository(db)
+            for seat, player_id in enumerate(player_ids):
+                moved = await record_achievements(db, player_id)
+                user = await users.get_by_id(player_id)  # XP now counts achievements
+                db.add(
+                    MatchResult(
+                        match_id=match_id_bytes,
+                        user_id=player_id,
+                        xp_before=xp_before[seat],
+                        xp_after=user.xp,
+                        time_left_seconds=max(0, round(match.players[seat].time_left)),
+                        perks_used=match.players[seat].perks_used,
+                        achievements=moved,
+                    )
+                )
             await db.commit()
     finally:
         queue_store = MatchmakingQueueStore(app.state.redis)
@@ -203,9 +221,10 @@ async def save_result(app: FastAPI, match_id: str, match: Match) -> None:
             await queue_store.clear_matched_ticket(user_id_to_string(player_id))
 
 
-async def record_achievements(db: AsyncSession, user_id: bytes) -> None:
+async def record_achievements(db: AsyncSession, user_id: bytes) -> list[dict]:
     """Move the player's achievements forward from their stats. Completing one
-    gives its XP, once."""
+    gives its XP, once. Returns the ones that moved, with progress before and
+    after."""
     stats = await UserStatsRepository(db).get_by_id(user_id)
     user = await UserRepository(db).get_by_id(user_id)
     # every match's casts are saved before this step runs
@@ -222,11 +241,15 @@ async def record_achievements(db: AsyncSession, user_id: bytes) -> None:
             select(UserAchievement).where(UserAchievement.user_id == user_id)
         )
     }
+    moved = []
     for achievement in ACHIEVEMENTS:
         progress = min(achievement.progress(stats, words), achievement.target_value)
         row = rows.get(achievement.id)
         if progress == 0 or (row is not None and row.is_completed):
             continue
+        before = 0 if row is None else row.current_progress
+        if progress != before:
+            moved.append({"id": achievement.id, "before": before, "after": progress})
         if row is None:
             row = UserAchievement(user_id=user_id, achievement_id=achievement.id)
             db.add(row)
@@ -235,6 +258,7 @@ async def record_achievements(db: AsyncSession, user_id: bytes) -> None:
             row.is_completed = True
             row.unlocked_at = datetime.now(UTC).replace(tzinfo=None)
             add_xp(user, achievement.xp_reward)
+    return moved
 
 
 async def sync_perks() -> None:

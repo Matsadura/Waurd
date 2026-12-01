@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=settings.ENVIRONMENT == "development",
+    # no echo: logged SQL carries its values, emails and password hashes too
     pool_size=10,
     max_overflow=20,
     pool_recycle=1800,

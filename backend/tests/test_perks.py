@@ -361,6 +361,16 @@ class TestApply:
         assert g.players[0].perks[0].durability == 2
         assert g.players[0].hand[0].effect_value == 18
 
+    def test_only_perks_that_did_something_count_as_used(self) -> None:
+        g = game()
+        sharpen, ing = holding(g, "sharpen"), holding(g, "ing")
+        g.players[0].hand = [hit("ING", 10)]
+
+        apply_perk(g, 0, sharpen, 0)
+        apply_perk(g, 0, ing, 0)  # already ING: no effect
+
+        assert (g.players[0].perks_used, g.players[1].perks_used) == (1, 0)
+
     def test_a_perk_with_no_effect_keeps_its_durability(self) -> None:
         g = game()
         instance = holding(g, "ing")

@@ -1,10 +1,15 @@
 <script lang="ts">
 	import RankTrophy from '#lib/components/leaderboard/RankTrophy.svelte';
+	import TopThreeCards, {
+		type TopPlayerCard
+	} from '#lib/components/leaderboard/TopThreeCards.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
 	import Frame from '#lib/components/ui/Frame.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import Row from '#lib/components/ui/Row.svelte';
 	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import type { LeaderboardFilter } from './+page.server';
 	import type { PageData } from './$types';
@@ -72,10 +77,33 @@
 
 	let itemCount = $derived(isWords ? data.wordItems.length : data.playerItems.length);
 	let totalPages = $derived(Math.max(1, Math.ceil(data.total / data.limit)));
-	let hasPrev = $derived(data.currentPage > 1);
-	let hasNext = $derived(data.offset + itemCount < data.total);
 	let rangeStart = $derived(itemCount > 0 ? data.offset + 1 : 0);
 	let rangeEnd = $derived(data.offset + itemCount);
+
+	let showTopThree = $derived(!isWords && data.currentPage === 1 && data.playerItems.length > 0);
+
+	function playerHref(userId: string): string {
+		return userId === data.currentUserId ? '/profile' : `/players/${userId}`;
+	}
+
+	let topThreePlayers = $derived.by((): TopPlayerCard[] => {
+		if (!showTopThree) return [];
+
+		return data.playerItems.slice(0, 3).map((entry) => ({
+			rank: entry.rank as 1 | 2 | 3,
+			userId: entry.user_id,
+			username: entry.username,
+			avatarUrl: entry.avatarUrl,
+			value: formatNumber(entry.value),
+			valueLabel: meta.valueColumn,
+			matchesPlayed: entry.matches_played,
+			isCurrentUser: entry.user_id === data.currentUserId,
+			href: playerHref(entry.user_id)
+		}));
+	});
+
+	let listPlayerItems = $derived(showTopThree ? data.playerItems.slice(3) : data.playerItems);
+	let hasListRows = $derived(isWords ? data.wordItems.length > 0 : listPlayerItems.length > 0);
 
 	function pageHref(targetPage: number): string {
 		const params = new URLSearchParams();
@@ -131,97 +159,98 @@
 				{/if}
 			</div>
 		{:else}
-			<div
-				class="flex items-center gap-4 px-4 pb-2 text-sm tracking-wider text-ash uppercase"
-				aria-hidden="true"
-			>
-				<span class="w-10 shrink-0 text-center">Rank</span>
-				<span class="min-w-0 flex-1">{isWords ? 'Word' : 'Player'}</span>
-				<span class="shrink-0 text-right">{meta.valueColumn}</span>
-			</div>
+			{#if showTopThree}
+				<TopThreeCards items={topThreePlayers} />
+			{/if}
 
-			{#if isWords}
-				<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
-					{#each data.wordItems as entry (`${entry.match_id}-${entry.rank}`)}
-						{@const isCurrentUser = entry.user_id === data.currentUserId}
-						<li class={['row group py-2', isCurrentUser && 'bg-bronze/10']}>
-							<span class="flex w-10 shrink-0 items-center justify-center">
-								<RankTrophy rank={entry.rank} />
-							</span>
+			{#if hasListRows}
+				{#if showTopThree}
+					<Divider class="my-5" />
+				{/if}
 
-							<span class="min-w-0 flex-1">
-								<span
-									class="block truncate font-display text-lg leading-tight tracking-wide text-bone uppercase sm:text-xl"
+				<div
+					class="flex items-center gap-4 px-4 pb-2 text-sm tracking-wider text-ash uppercase"
+					aria-hidden="true"
+				>
+					<span class="w-10 shrink-0 text-center">Rank</span>
+					<span class="min-w-0 flex-1">{isWords ? 'Word' : 'Player'}</span>
+					<span class="shrink-0 text-right">{meta.valueColumn}</span>
+				</div>
+
+				{#if isWords}
+					<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
+						{#each data.wordItems as entry (`${entry.match_id}-${entry.rank}`)}
+							{@const isCurrentUser = entry.user_id === data.currentUserId}
+							<li>
+								<Row
+									href={playerHref(entry.user_id)}
+									title={entry.word.toUpperCase()}
+									class={isCurrentUser ? 'bg-bronze/10 py-2.5' : 'py-2.5'}
 								>
-									{entry.word}
-								</span>
-								<span class="row-sub block truncate text-sm leading-tight italic">
-									Cast by {entry.username}{#if isCurrentUser}
-										<span> (you)</span>
-									{/if}{#if entry.playedAt}
-										· {entry.playedAt}
-									{/if}
-								</span>
-							</span>
+									{#snippet lead()}
+										<span class="flex w-10 shrink-0 items-center justify-center">
+											<RankTrophy rank={entry.rank} />
+										</span>
+									{/snippet}
 
-							<span
-								class={[
-									'shrink-0 text-right text-lg tabular-nums group-hover:text-bone sm:text-xl',
-									entry.rank === 1 ? 'text-warning-light' : 'text-bone'
-								]}
-							>
-								{formatNumber(entry.score)}
-							</span>
-						</li>
-					{/each}
-				</ol>
-			{:else}
-				<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
-					{#each data.playerItems as entry (entry.user_id)}
-						{@const isCurrentUser = entry.user_id === data.currentUserId}
-						<li class={['row group py-2', isCurrentUser && 'bg-bronze/10']}>
-							<span class="flex w-10 shrink-0 items-center justify-center">
-								<RankTrophy rank={entry.rank} />
-							</span>
-
-							<div class="flex min-w-0 flex-1 items-center gap-3.5">
-								<Avatar
-									name={entry.username}
-									src={entry.avatarUrl ?? undefined}
-									alt=""
-									class="size-8 text-lg"
-								/>
-								<span class="min-w-0">
-									<span class="block truncate text-lg leading-tight sm:text-xl">
-										{entry.username}
-										{#if isCurrentUser}
-											<span class="row-note text-sm">(you)</span>
+									{#snippet subtitle()}
+										Cast by {entry.username}{#if isCurrentUser}
+											<span> (you)</span>
+										{/if}{#if entry.playedAt}
+											· {entry.playedAt}
 										{/if}
-									</span>
-									<span class="row-sub block text-sm leading-tight italic">
-										{entry.matches_played}
-										{entry.matches_played === 1 ? 'duel' : 'duels'}
-									</span>
-								</span>
-							</div>
+									{/snippet}
 
-							<span
-								class={[
-									'shrink-0 text-right text-lg tabular-nums group-hover:text-bone sm:text-xl',
-									entry.rank === 1 ? 'text-warning-light' : 'text-bone'
-								]}
-							>
-								{formatNumber(entry.value)}
-							</span>
-						</li>
-					{/each}
-				</ol>
+									<span
+										class={[
+											'text-lg tabular-nums group-hover:text-bone sm:text-xl',
+											entry.rank === 1 ? 'text-warning-light' : 'text-bone'
+										]}
+									>
+										{formatNumber(entry.score)}
+									</span>
+								</Row>
+							</li>
+						{/each}
+					</ol>
+				{:else}
+					<ol class="divide-y divide-bronze/20 border-t border-bronze/30">
+						{#each listPlayerItems as entry (entry.user_id)}
+							{@const isCurrentUser = entry.user_id === data.currentUserId}
+							<li>
+								<Row
+									href={playerHref(entry.user_id)}
+									title={entry.username}
+									note={isCurrentUser ? 'you' : undefined}
+									subtitle="{entry.matches_played} {entry.matches_played === 1 ? 'duel' : 'duels'}"
+									class={isCurrentUser ? 'bg-bronze/10 py-2.5' : 'py-2.5'}
+								>
+									{#snippet lead()}
+										<span class="flex w-10 shrink-0 items-center justify-center">
+											<RankTrophy rank={entry.rank} />
+										</span>
+										<Avatar
+											name={entry.username}
+											src={entry.avatarUrl ?? undefined}
+											alt=""
+											class="size-9 text-lg"
+										/>
+									{/snippet}
+
+									<span class="text-lg text-bone tabular-nums group-hover:text-bone sm:text-xl">
+										{formatNumber(entry.value)}
+									</span>
+								</Row>
+							</li>
+						{/each}
+					</ol>
+				{/if}
 			{/if}
 
 			{#if data.total > 0}
 				<Divider class="my-6" />
 
-				<footer class="flex flex-wrap items-center justify-between gap-4">
+				<footer class="text-center">
 					<p class="text-base text-ash tabular-nums">
 						Showing {rangeStart}–{rangeEnd} of {formatNumber(data.total)}
 						{#if totalPages > 1}
@@ -229,25 +258,12 @@
 						{/if}
 					</p>
 
-					{#if totalPages > 1}
-						<div class="flex items-center gap-3">
-							{#if hasPrev}
-								<Button href={pageHref(data.currentPage - 1)} outline variant="secondary" size="sm">
-									Previous
-								</Button>
-							{:else}
-								<Button outline variant="secondary" size="sm" disabled>Previous</Button>
-							{/if}
-
-							{#if hasNext}
-								<Button href={pageHref(data.currentPage + 1)} outline variant="secondary" size="sm">
-									Next
-								</Button>
-							{:else}
-								<Button outline variant="secondary" size="sm" disabled>Next</Button>
-							{/if}
-						</div>
-					{/if}
+					<Pagination
+						page={data.currentPage}
+						pages={totalPages}
+						{pageHref}
+						label="Leaderboard pagination"
+					/>
 				</footer>
 			{/if}
 		{/if}

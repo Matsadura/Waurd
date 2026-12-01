@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { FEEL, getArena, setArena } from '#lib/utils/arena.svelte.ts';
 	import './layout.css';
 
+	import BattleResult from './BattleResult.svelte';
 	import Slots from './Slots.svelte';
 	import Hand from './Hand.svelte';
 	import PileButton from './PileButton.svelte';
@@ -14,10 +16,7 @@
 	import TurnBanner from './TurnBanner.svelte';
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import Divider from '#lib/components/ui/Divider.svelte';
-	import Frame from '#lib/components/ui/Frame.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
-	import Stat from '#lib/components/ui/Stat.svelte';
 
 	let { data, form } = $props();
 
@@ -36,15 +35,23 @@
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
 
-	const winnerName = $derived.by(() => {
-		if (data.match.winner_id === null) {
-			return 'None';
-		} else if (data.match.winner_id === data.match.player1.id) {
-			return data.match.player1.username;
-		} else if (data.match.winner_id === data.match.player2?.id) {
-			return data.match.player2.username;
-		} else {
-			return 'Unknown';
+	// When a live battle finishes over WebSocket, reload server data so BattleResult
+	// displays the saved match result and cast chronicle.
+	$effect(() => {
+		if (data.match.status === 'ACTIVE' && isBattleOver) {
+			const first = setTimeout(() => {
+				refreshAll();
+			}, 700);
+			const retry = setTimeout(() => {
+				if (data.match.status === 'ACTIVE') {
+					refreshAll();
+				}
+			}, 2000);
+
+			return () => {
+				clearTimeout(first);
+				clearTimeout(retry);
+			};
 		}
 	});
 
@@ -93,7 +100,9 @@
 				/>
 			</div>
 			<Slots />
-			{#if arena.battle.error}
+			{#if form?.error}
+				<Notice variant="danger" class="mx-auto mt-3">{form.error}</Notice>
+			{:else if arena.battle.error}
 				<Notice variant="danger" class="mx-auto mt-3">{arena.battle.error}</Notice>
 			{/if}
 			<div class="mt-4 mr-10 flex w-fit gap-4 self-end lg:mr-32">
@@ -168,36 +177,7 @@
 		{/if}
 	</div>
 {:else}
-	<div class="mx-auto w-full max-w-lg px-3 py-10 font-body text-bone sm:px-4">
-		<Frame class="fade-in text-center">
-			<h1 class="font-display text-4xl">
-				{data.match.status === 'FINISHED' ? 'Battle Finished' : 'Battle Ended'}
-			</h1>
-			<p class="mt-2 text-lg text-ash">
-				{data.match.player1.username} vs {data.match.player2?.username ?? 'Opponent'}
-			</p>
-
-			<Divider class="my-6" />
-
-			<dl class="text-left">
-				<Stat label="Status">{data.match.status}</Stat>
-				<Stat label="Winner">{winnerName}</Stat>
-				{#if data.match.end_reason}
-					<Stat label="End Reason">{data.match.end_reason}</Stat>
-				{/if}
-				<Stat label={data.match.player1.username}>{data.match.player1_final_hp ?? 0} HP</Stat>
-				{#if data.match.player2}
-					<Stat label={data.match.player2.username}>{data.match.player2_final_hp ?? 0} HP</Stat>
-				{/if}
-				<Stat label="Total Turns">{data.match.total_turns}</Stat>
-				<Stat label="Duration">{data.match.duration_seconds}s</Stat>
-			</dl>
-
-			<Divider class="my-6" />
-
-			<Button href="/play" variant="primary" class="w-full">Back to Play</Button>
-		</Frame>
-	</div>
+	<BattleResult match={data.match} casts={data.casts} myId={data.user.id} />
 {/if}
 
 <style>

@@ -9,13 +9,16 @@ from backend.schemas.leaderboard import LeaderboardFilter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-
 # filter_by -> (what it ranks on, the tie-break before user id). Players with
 # no stats row yet count as new players.
 PLAYER_BOARDS = {
     LeaderboardFilter.ELO: (
         func.coalesce(UserStats.rating_elo, DEFAULT_RATING),
         func.coalesce(UserStats.wins, 0),
+    ),
+    LeaderboardFilter.LEVEL: (
+        User.level,
+        User.xp,
     ),
     LeaderboardFilter.DAMAGE: (
         func.coalesce(UserStats.total_damage_dealt, 0),

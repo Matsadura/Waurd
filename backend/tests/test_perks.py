@@ -12,7 +12,7 @@ perks_pkg = pytest.importorskip("backend.game.perks", reason="perks not merged y
 from sqlalchemy import select
 from starlette.testclient import TestClient
 
-from backend.game.models import Glyph, Match
+from backend.game.models import Glyph, Match, Player
 from backend.game.perks import play
 from backend.game.perks.catalog import CATALOG, load_catalog
 from backend.game.perks.effects import BONUS, DIRECT, KIND, WordContext
@@ -361,6 +361,10 @@ class TestApply:
         assert g.players[0].perks[0].durability == 2
         assert g.players[0].hand[0].effect_value == 18
 
+    @pytest.mark.skipif(
+        "perks_used" not in Player.__dataclass_fields__,
+        reason="Counting perks used is not merged yet (PR #55)",
+    )
     def test_only_perks_that_did_something_count_as_used(self) -> None:
         g = game()
         sharpen, ing = holding(g, "sharpen"), holding(g, "ing")
@@ -845,14 +849,22 @@ def client(monkeypatch):  # type: ignore[no-untyped-def]
     return TestClient(app)
 
 
+def until_started(socket) -> dict:  # type: ignore[no-untyped-def]
+    """Skip the first player's messages until the game starts: the waiting
+    STATE and, since PR #56, the countdown for the opponent to arrive."""
+    while True:
+        message = socket.receive_json()
+        if message.get("type") == "STATE" and message["turn"] >= 1:
+            return message
+
+
 def test_perk_messages_over_the_socket(client) -> None:  # type: ignore[no-untyped-def]
     match_id = str(uuid.uuid4())
     connect = lambda who: client.websocket_connect(  # noqa: E731
         f"/ws/matches/{match_id}", headers={"origin": ORIGIN, "x-user": who}
     )
     with connect("a") as a, connect("b") as b:
-        a.receive_json()
-        a.receive_json()
+        until_started(a)
         b.receive_json()
         g = match_ws.matches[match_id]
         g.active_player_index = 0

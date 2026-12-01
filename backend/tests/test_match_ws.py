@@ -30,6 +30,7 @@ from backend.game.rules import (
 )
 from backend.game.models import Cast, Glyph
 from backend.game.setup import new_match
+from anyio.from_thread import start_blocking_portal
 from fastapi import WebSocketDisconnect
 from starlette.testclient import TestClient
 
@@ -1161,6 +1162,21 @@ def connect(client, match_id: str, player: str):  # type: ignore[no-untyped-def]
     )
 
 
+def until_started(socket) -> dict:  # type: ignore[no-untyped-def]
+    """The first player's messages until the game starts; returns the turn 1
+    STATE. Before it: the waiting STATE and, since PR #56, the countdown for
+    the opponent to arrive (OPPONENT_DISCONNECTED, then OPPONENT_RECONNECTED)."""
+    while True:
+        message = socket.receive_json()
+        if message.get("type") == "STATE" and message["turn"] >= 1:
+            return message
+        assert message["type"] in (
+            "STATE",
+            "OPPONENT_DISCONNECTED",
+            "OPPONENT_RECONNECTED",
+        ), message
+
+
 def wait_for(condition, seconds: float = 2.0) -> None:  # type: ignore[no-untyped-def]
     deadline = time.monotonic() + seconds
     while not condition():
@@ -1172,8 +1188,7 @@ class TestSocket:
     def test_bad_messages_are_rejected_and_the_socket_stays_open(self, client) -> None:  # type: ignore[no-untyped-def]
         match_id = str(uuid.uuid4())
         with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
-            a.receive_json()  # waiting state
-            assert a.receive_json()["turn"] == 1
+            assert until_started(a)["turn"] == 1
             b.receive_json()
             active = a if match_ws.matches[match_id].active_player_index == 0 else b
 
@@ -1197,8 +1212,8 @@ class TestSocket:
             connect(client, match_id.upper(), "a") as a,
             connect(client, match_id, "b") as b,
         ):
-            a.receive_json()
-            assert a.receive_json()["turn"] == 1  # both seats found the same match
+            # both seats found the same match
+            assert until_started(a)["turn"] == 1
             b.receive_json()
 
         assert list(match_ws.matches) == [match_id]
@@ -1225,7 +1240,10 @@ class TestSocket:
         with connect(client, match_id, "a") as a:
             a.receive_json()  # waiting for the opponent
             wait_for(lambda: aborted)  # fails, not hangs, if no timer fires
-            assert a.receive_json() == {"type": "MATCH_ABORTED"}
+            message = a.receive_json()
+            if message["type"] == "OPPONENT_DISCONNECTED":  # the countdown, PR #56
+                message = a.receive_json()
+            assert message == {"type": "MATCH_ABORTED"}
             with pytest.raises(WebSocketDisconnect):
                 a.receive_json()  # the server closed the socket
 
@@ -1237,8 +1255,7 @@ class TestSocket:
         match_id = str(uuid.uuid4())
 
         with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
-            a.receive_json()
-            started = a.receive_json()
+            started = until_started(a)
             b.receive_json()
             time.sleep(0.4)
 
@@ -1260,8 +1277,7 @@ class TestSocket:
     def test_a_move_after_the_end_is_rejected_plainly(self, client) -> None:  # type: ignore[no-untyped-def]
         match_id = str(uuid.uuid4())
         with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
-            a.receive_json()
-            a.receive_json()
+            until_started(a)
             b.receive_json()
 
             a.send_json({"type": "RESIGN"})
@@ -1285,8 +1301,7 @@ class TestSocket:
         match_id = str(uuid.uuid4())
 
         with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
-            a.receive_json()
-            a.receive_json()
+            until_started(a)
             b.receive_json()
             late = a if match_ws.matches[match_id].active_player_index == 0 else b
             other = b if late is a else a
@@ -1298,3 +1313,76 @@ class TestSocket:
             assert other.receive_json()["you_won"] is True
             assert late.receive_json()["reason"] == "Match is already over."
         assert client.ended[0][2] == "TIMEOUT"
+
+
+needs_grace_countdown = pytest.mark.skipif(
+    not hasattr(match_ws, "grace_remaining"),
+    reason="The grace countdown on connect is not merged yet (PR #56)",
+)
+
+
+@needs_grace_countdown
+class TestGraceCountdown:
+    def test_the_first_player_sees_how_long_the_opponent_has_to_arrive(
+        self, client
+    ) -> None:  # type: ignore[no-untyped-def]
+        match_id = str(uuid.uuid4())
+        with connect(client, match_id, "a") as a:
+            assert a.receive_json()["turn"] == 0  # waiting
+            assert a.receive_json() == {
+                "type": "OPPONENT_DISCONNECTED",
+                "grace_seconds": match_ws.GRACE_SECONDS,
+            }
+            with connect(client, match_id, "b") as b:
+                assert a.receive_json() == {"type": "OPPONENT_RECONNECTED"}
+                assert a.receive_json()["turn"] == 1
+                assert b.receive_json()["turn"] == 1
+
+    def test_a_returning_player_hears_the_opponent_is_still_gone(
+        self, client, monkeypatch
+    ) -> None:  # type: ignore[no-untyped-def]
+        """Both players dropped mid-game and one came back: they are told how
+        long the other has left, not the full grace period."""
+        monkeypatch.setattr(match_ws, "GRACE_SECONDS", 5)
+        match_id = str(uuid.uuid4())
+        # one event loop for every socket, so the grace timers outlive them
+        with start_blocking_portal() as portal:
+            client.portal = portal
+            with (
+                connect(client, match_id, "a") as a,
+                connect(client, match_id, "b") as b,
+            ):
+                until_started(a)
+                b.receive_json()
+            wait_for(lambda: {(match_id, 0), (match_id, 1)} <= set(match_ws.timers))
+            time.sleep(1.2)
+
+            with connect(client, match_id, "a") as a:
+                state = a.receive_json()
+                told = a.receive_json()
+                gone_for = match_ws.grace_remaining(match_id, 1)
+
+            assert state["type"] == "STATE" and state["winner"] is None
+            assert told["type"] == "OPPONENT_DISCONNECTED"
+            assert 0 < told["grace_seconds"] < 5
+            assert gone_for is not None  # b's timer still runs; a's was cancelled
+            portal.call(lambda: [t.cancel() for t in match_ws.timers.values()])
+
+    async def test_aborting_stops_both_timers(self, monkeypatch) -> None:
+        async def abandon(app, match_id):  # type: ignore[no-untyped-def]
+            pass
+
+        monkeypatch.setattr(match_ws, "abandon", abandon)
+        match_id = str(uuid.uuid4())
+        match_ws.matches[match_id] = new_match(seed=1)
+        app = fake_app(None)
+        match_ws.start_grace_timer(app, match_id, 0)
+        match_ws.start_grace_timer(app, match_id, 1)
+        tasks = [match_ws.timers[(match_id, seat)] for seat in (0, 1)]
+
+        await match_ws.abort(app, match_id)
+        await asyncio.sleep(0)
+
+        assert all(task.cancelled() for task in tasks)
+        assert match_ws.grace_remaining(match_id, 0) is None
+        assert match_ws.grace_remaining(match_id, 1) is None

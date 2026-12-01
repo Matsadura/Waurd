@@ -23,6 +23,11 @@
 			subtitle: 'Duelists ranked by competitive Elo rating.',
 			valueColumn: 'Elo'
 		},
+		level: {
+			label: 'Level',
+			subtitle: 'Duelists ranked by experience level.',
+			valueColumn: 'Level'
+		},
 		damage: {
 			label: 'Damage',
 			subtitle: 'Lifetime damage dealt across finished duels.',
@@ -45,7 +50,14 @@
 		}
 	};
 
-	const filterOrder: LeaderboardFilter[] = ['elo', 'damage', 'words', 'win_streak', 'heal'];
+	const filterOrder: LeaderboardFilter[] = [
+		'elo',
+		'level',
+		'damage',
+		'words',
+		'win_streak',
+		'heal'
+	];
 
 	let meta = $derived(boardMeta[data.filterBy]);
 	let isWords = $derived(data.filterBy === 'words');

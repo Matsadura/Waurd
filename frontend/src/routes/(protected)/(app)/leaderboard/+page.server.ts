@@ -3,7 +3,7 @@ import { PUBLIC_BACKEND_URL } from '$app/env/public';
 import { api, errorMessage, SESSION_COOKIE } from '#lib/server/api.ts';
 import type { PageServerLoad } from './$types';
 
-const LEADERBOARD_FILTERS = ['elo', 'damage', 'words', 'win_streak', 'heal'] as const;
+const LEADERBOARD_FILTERS = ['elo', 'level', 'damage', 'words', 'win_streak', 'heal'] as const;
 export type LeaderboardFilter = (typeof LEADERBOARD_FILTERS)[number];
 
 export type PlayerLeaderboardEntry = {

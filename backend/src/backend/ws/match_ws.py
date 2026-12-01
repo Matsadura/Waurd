@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import time
 import uuid
 from pathlib import Path
@@ -43,7 +44,31 @@ sockets: dict[str, dict[int, WebSocket]] = {}
 clocks: dict[str, asyncio.Task] = {}
 
 timers: dict[tuple[str, int], asyncio.Task] = {}
+timer_deadlines: dict[tuple[str, int], float] = {}
 ending: set[str] = set()  # matches being saved, still in `matches` meanwhile
+
+
+def start_grace_timer(app: FastAPI, match_id: str, seat: int) -> None:
+    cancel_grace_timer(match_id, seat)
+    timer_deadlines[(match_id, seat)] = time.monotonic() + GRACE_SECONDS
+    timers[(match_id, seat)] = asyncio.create_task(
+        end_if_still_gone(app, match_id, seat)
+    )
+
+
+def cancel_grace_timer(match_id: str, seat: int) -> bool:
+    timer_deadlines.pop((match_id, seat), None)
+    task = timers.pop((match_id, seat), None)
+    if task is not None and task is not asyncio.current_task():
+        task.cancel()
+    return task is not None
+
+
+def grace_remaining(match_id: str, seat: int) -> int | None:
+    deadline = timer_deadlines.get((match_id, seat))
+    if deadline is None:
+        return None
+    return min(GRACE_SECONDS, max(0, math.ceil(deadline - time.monotonic())))
 
 
 def stop_clock(match_id: str) -> None:
@@ -71,6 +96,8 @@ async def end_match(app: FastAPI, match_id: str, match: Match) -> None:
         return  # already ended
     ending.add(match_id)
     stop_clock(match_id)
+    cancel_grace_timer(match_id, 0)
+    cancel_grace_timer(match_id, 1)
     try:
         await save_result(app, match_id, match)
     except Exception:
@@ -103,6 +130,7 @@ async def end_if_still_gone(app: FastAPI, match_id: str, me: int) -> None:
     """After the grace period: abort a match that never started, else the missing player loses."""
     await asyncio.sleep(GRACE_SECONDS)
     timers.pop((match_id, me), None)
+    timer_deadlines.pop((match_id, me), None)
     match = matches.get(match_id)
     if match is None or match.winner is not None:
         return
@@ -122,6 +150,8 @@ async def abort(app: FastAPI, match_id: str) -> None:
     if matches.pop(match_id, None) is None:
         return  # already ended
     stop_clock(match_id)
+    cancel_grace_timer(match_id, 0)
+    cancel_grace_timer(match_id, 1)
     try:
         await abandon(app, match_id)
     except Exception:
@@ -146,6 +176,7 @@ async def left(ws: WebSocket, match_id: str, me: int) -> None:
     match = matches.get(match_id)
     if match is None or match.winner is not None:
         return
+    start_grace_timer(ws.app, match_id, me)
     if match.turn > 0:
         match.log.append(f"{match.names[me]} disconnected")
         await send_to_others(
@@ -154,9 +185,6 @@ async def left(ws: WebSocket, match_id: str, me: int) -> None:
             {"type": "OPPONENT_DISCONNECTED", "grace_seconds": GRACE_SECONDS},
         )
         await broadcast(match_id)  # the log line
-    timers[(match_id, me)] = asyncio.create_task(
-        end_if_still_gone(ws.app, match_id, me)
-    )
 
 
 def glyph_view(glyph: Glyph) -> dict:
@@ -333,12 +361,10 @@ async def play(ws: WebSocket, match_id: str) -> None:
     sockets.setdefault(match_id, {})[me] = ws
     match = matches[match_id]
 
-    timer = timers.pop((match_id, me), None)
-    if timer is not None:
-        timer.cancel()
+    if cancel_grace_timer(match_id, me):
         if match.turn > 0:
             match.log.append(f"{match.names[me]} reconnected")
-            await send_to_others(match_id, me, {"type": "OPPONENT_RECONNECTED"})
+        await send_to_others(match_id, me, {"type": "OPPONENT_RECONNECTED"})
 
     other = 1 - me
     if (
@@ -346,10 +372,8 @@ async def play(ws: WebSocket, match_id: str) -> None:
         and other not in sockets[match_id]
         and (match_id, other) not in timers
     ):
-        # The opponent hasn't arrived yet: they lose if they don't within the grace period.
-        timers[(match_id, other)] = asyncio.create_task(
-            end_if_still_gone(ws.app, match_id, other)
-        )
+        # The opponent hasn't arrived yet: the match aborts if they don't within the grace period.
+        start_grace_timer(ws.app, match_id, other)
 
     use_time(match, time.monotonic())
     if len(sockets[match_id]) == 2 and match.turn == 0:
@@ -358,6 +382,11 @@ async def play(ws: WebSocket, match_id: str) -> None:
     await broadcast(match_id)
 
     try:
+        remaining = grace_remaining(match_id, other)
+        if match.winner is None and remaining is not None:
+            await ws.send_json(
+                {"type": "OPPONENT_DISCONNECTED", "grace_seconds": remaining}
+            )
         while True:
             try:
                 message = await ws.receive_json()

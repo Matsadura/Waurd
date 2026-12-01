@@ -144,3 +144,73 @@ class MatchCastResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ResultSideResponse(BaseModel):
+    """One player's side of a finished match."""
+
+    player: MatchPlayerResponse
+    final_hp: int | None = None
+    elo_before: int | None = None
+    elo_after: int | None = None
+    words_cast: int
+    damage_dealt: int = Field(
+        ..., description="HP the opponent lost to this player's words"
+    )
+    # None for matches that ended before these were saved
+    time_left_seconds: int | None = Field(
+        None, description="Left on their clock at the end"
+    )
+    perks_used: int | None = None
+
+
+class WordOfTheDuelResponse(BaseModel):
+    word: str
+    score: int = Field(..., description="The word's damage glyphs added up")
+    turn_number: int
+    player_id: str
+    personal_best: bool = Field(
+        ..., description="It's yours and still your highest-scoring word ever"
+    )
+
+
+class LevelProgressResponse(BaseModel):
+    xp_gained: int = Field(..., description="From the result and any achievement")
+    xp_before: int
+    xp_after: int
+    level_before: int
+    level_after: int
+    xp_into_level: int = Field(..., description="XP earned since reaching level_after")
+    xp_for_next_level: int = Field(..., description="XP from level_after to the next")
+
+
+class AchievementProgressResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    xp_reward: int
+    reward_perk_id: str | None = None
+    target_value: int
+    progress_before: int
+    progress_after: int
+    completed: bool = Field(..., description="This match completed it")
+
+
+class MatchResultResponse(BaseModel):
+    """Everything the result screen shows, from the signed-in player's side."""
+
+    match_id: str
+    end_reason: str | None = None
+    winner_id: str | None = None
+    you_won: bool
+    total_turns: int
+    duration_seconds: int
+    time_control_seconds: int
+    you: ResultSideResponse
+    opponent: ResultSideResponse
+    word_of_the_duel: WordOfTheDuelResponse | None = None
+    # None for matches that ended before these were saved
+    progress: LevelProgressResponse | None = None
+    achievements: list[AchievementProgressResponse] = Field(
+        default_factory=list, description="Achievements this match moved forward"
+    )

@@ -38,6 +38,7 @@ class Player:
     # the perk ids offered after this turn's cast; picking one ends the turn
     draft: list[str] = field(default_factory=list)
     rerolls_left: int = 0
+    perks_used: int = 0  # perks that did something, for the result screen
 
 
 @dataclass

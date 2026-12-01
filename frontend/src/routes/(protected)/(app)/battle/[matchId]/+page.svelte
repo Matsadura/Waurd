@@ -76,7 +76,7 @@
 			>
 				<PlayerHUD
 					name={data.players.me.name}
-					avatar={data.players.me.avatar}
+					avatar={data.players.me.avatar || undefined}
 					label="You"
 					side="right"
 					hp={arena.battle.state?.you.hp ?? 100}
@@ -87,13 +87,14 @@
 				/>
 				<PlayerHUD
 					name={data.players.opponent.name}
-					avatar={data.players.opponent.avatar}
+					avatar={data.players.opponent.avatar || undefined}
 					label="Opponent"
 					side="left"
 					hp={arena.battle.state?.opponent.hp ?? 100}
 					defense={arena.battle.state?.opponent.defense ?? 0}
 					statuses={arena.battle.state?.opponent.statuses ?? {}}
 					timeLeft={arena.battle.state === null ? data.timeControlSeconds : arena.opponentTime}
+					graceSeconds={arena.battle.opponentGraceSeconds}
 					isTurn={arena.turn === 'opponent'}
 				/>
 			</div>

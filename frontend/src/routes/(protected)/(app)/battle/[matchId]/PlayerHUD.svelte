@@ -19,6 +19,7 @@
 		hp,
 		maxHp = 100,
 		timeLeft,
+		graceSeconds = null,
 		defense = 0,
 		statuses = {},
 		side = 'right',
@@ -30,6 +31,7 @@
 		hp: number;
 		maxHp?: number;
 		timeLeft: number;
+		graceSeconds?: number | null;
 		defense?: number;
 		statuses?: Record<string, number>;
 		side?: 'left' | 'right';
@@ -113,18 +115,28 @@
 			</h2>
 
 			<!-- Clock -->
-			<span
-				class={[
-					'shrink-0 border px-2 py-0.5 text-sm leading-none font-semibold tabular-nums sm:text-base md:px-3 md:py-1.5 md:text-xl',
-					isTurn
-						? seconds > 60
-							? 'active-clock border-warning-light bg-primary text-bone'
-							: 'active-clock-danger border-danger-light bg-danger text-bone'
-						: 'border-bronze/50 bg-ink-900/90 text-ash'
-				]}
-			>
-				{timer}
-			</span>
+			{#if graceSeconds !== null}
+				<span
+					class="active-clock-danger shrink-0 border border-danger-light bg-danger px-1.5 py-1 text-xs leading-none font-semibold whitespace-nowrap text-bone tabular-nums md:px-2.5 md:py-1.5 md:text-sm"
+					role="status"
+				>
+					<span class="sm:hidden">Abandon {graceSeconds}s</span>
+					<span class="hidden sm:inline">Abandon in {graceSeconds}s</span>
+				</span>
+			{:else}
+				<span
+					class={[
+						'shrink-0 border px-2 py-0.5 text-sm leading-none font-semibold tabular-nums sm:text-base md:px-3 md:py-1.5 md:text-xl',
+						isTurn
+							? seconds > 60
+								? 'active-clock border-warning-light bg-primary text-bone'
+								: 'active-clock-danger border-danger-light bg-danger text-bone'
+							: 'border-bronze/50 bg-ink-900/90 text-ash'
+					]}
+				>
+					{timer}
+				</span>
+			{/if}
 		</header>
 
 		<div class="relative">

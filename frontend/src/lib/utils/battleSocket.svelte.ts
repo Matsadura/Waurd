@@ -100,6 +100,7 @@ export class BattleSocket {
 		// NOTE(Ali): this function runs inside $effect, so make sure no state is readed.
 		const wsBase = PUBLIC_BACKEND_URL.replace(/^http/, 'ws');
 		const socket = new WebSocket(`${wsBase}/ws/matches/${battleId}`);
+		let graceTimer: ReturnType<typeof setInterval> | undefined;
 
 		this.#socket = socket;
 		this.status = 'connecting';
@@ -126,16 +127,32 @@ export class BattleSocket {
 				if (message.type === 'STATE') {
 					this.state = message;
 					this.error = null;
+					if (message.winner !== null) {
+						this.opponentGraceSeconds = null;
+					}
 				} else if (message.type === 'ACTION_REJECTED') {
 					this.error = message.reason;
 				} else if (message.type === 'OPPONENT_DISCONNECTED') {
+					clearInterval(graceTimer);
 					this.opponentGraceSeconds = message.grace_seconds;
+					graceTimer = setInterval(() => {
+						if (this.opponentGraceSeconds !== null && this.opponentGraceSeconds > 0) {
+							this.opponentGraceSeconds -= 1;
+						} else {
+							clearInterval(graceTimer);
+						}
+					}, 1000);
 				} else if (message.type === 'OPPONENT_RECONNECTED') {
 					this.opponentGraceSeconds = null;
 				} else if (message.type === 'MATCH_ABORTED') {
+					this.opponentGraceSeconds = null;
 					this.aborted = true;
 				} else {
 					this.error = 'Received unknown message from server.';
+				}
+
+				if (this.opponentGraceSeconds === null) {
+					clearInterval(graceTimer);
 				}
 			}
 		};
@@ -145,6 +162,7 @@ export class BattleSocket {
 		};
 
 		socket.onclose = (event) => {
+			clearInterval(graceTimer);
 			this.status = 'closed';
 			this.#socket = null;
 
@@ -158,6 +176,7 @@ export class BattleSocket {
 		};
 
 		return () => {
+			clearInterval(graceTimer);
 			socket.onopen = null;
 			socket.onmessage = null;
 			socket.onerror = null;

@@ -18,7 +18,7 @@ router = APIRouter(prefix="/leaderboards", tags=["Leaderboards"])
 async def get_leaderboard(
     filter_by: LeaderboardFilter = Query(
         LeaderboardFilter.ELO,
-        description="elo, damage (lifetime), win_streak (best ever), heal (most "
+        description="elo, level, damage (lifetime), win_streak (best ever), heal (most "
         "HP one cast gave back) or words (highest-scoring casts)",
     ),
     limit: int = Query(20, ge=1, le=100, description="Number of entries to return"),

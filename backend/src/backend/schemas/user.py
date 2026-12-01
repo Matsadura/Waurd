@@ -70,9 +70,9 @@ class UserUpdateRequest(BaseModel):
     current_password: str | None = Field(
         None,
         max_length=128,
-        description="Required with password when the account already has one",
+        description="Required with a new password or email when the account "
+        "already has a password",
     )
-    avatar_url: str | None = Field(None, description="New avatar image URL")
 
 
 class UserResponse(UserBase):

@@ -1,5 +1,5 @@
 .PHONY: help up down build restart logs logs-back logs-front ps \
-	shell-back shell-front db migrate migration seed role reset \
+	shell-back shell-front db migrate migration seed admin role reset \
 	install check lint format
 
 help: ## List the commands
@@ -49,6 +49,9 @@ migration: ## New migration from the models: make migration m="add x to y"
 
 seed: ## Reset and fill the database with the test users
 	docker compose exec backend python scripts/seed_db.py --reset
+
+admin: ## Create the game master account (admin@email.com, the seed password)
+	docker compose exec backend python scripts/seed_admin.py
 
 role: ## Set a user's role: make role email=a@b.c role=GAME_MASTER
 	@test -n "$(email)" -a -n "$(role)" || (echo 'usage: make role email=a@b.c role=GAME_MASTER' && exit 1)

@@ -298,7 +298,9 @@ class MatchRepository(BaseRepository[Match]):
             select(Match)
             .options(selectinload(Match.player1), selectinload(Match.player2))
             .where(condition)
-            .order_by(Match.created_at.desc())
+            # created_at has one-second precision: the id breaks ties, so a
+            # match can't show on two pages or on none
+            .order_by(Match.created_at.desc(), Match.id.desc())
             .offset(skip)
             .limit(limit)
         )

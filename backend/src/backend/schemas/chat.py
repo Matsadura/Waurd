@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from backend.core.identifiers import user_id_to_string
 from backend.models.chat import ChannelType, ChatMessage
+from backend.schemas.friendship import FriendUserResponse
 
 
 class ChatMessageResponse(BaseModel):
@@ -15,6 +16,11 @@ class ChatMessageResponse(BaseModel):
     match_id: str | None = None  # MATCH only
     text: str
     created_at: datetime
+
+
+class ConversationResponse(BaseModel):
+    user: FriendUserResponse  # the other player
+    last_message: ChatMessageResponse
 
 
 def chat_message_response(

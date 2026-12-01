@@ -1,7 +1,12 @@
+import asyncio
 import hashlib
 from uuid import UUID
 
-from backend.api.dependencies.auth import get_current_user, get_session_store
+from backend.api.dependencies.auth import (
+    get_current_user,
+    get_session_store,
+    sign_out_everywhere,
+)
 from backend.core.avatars import (
     DEFAULT_AVATAR,
     MEDIA_TYPES,
@@ -72,28 +77,33 @@ async def update_me(
 ) -> UserResponse:
     """Update the currently authenticated user's information."""
     attributes = {}
-    if user_update.password:
-        # Google-only accounts have no password yet, so they can set one directly.
-        if current_user.password_hash and not (
+    # An unchanged email in a resent form is not a change.
+    new_email = (
+        user_update.email is not None and user_update.email != current_user.email
+    )
+    # A new password or email needs the current password, so a stolen session
+    # can't take the account over. Google-only accounts have none to give.
+    if (user_update.password or new_email) and current_user.password_hash:
+        if not (
             user_update.current_password
-            and verify_password(
-                user_update.current_password, current_user.password_hash
+            and await asyncio.to_thread(
+                verify_password,
+                user_update.current_password,
+                current_user.password_hash,
             )
         ):
             raise BadRequestException("Current password is incorrect.")
-        attributes["password_hash"] = hash_password(user_update.password)
+    if user_update.password:
+        attributes["password_hash"] = await asyncio.to_thread(
+            hash_password, user_update.password
+        )
 
     # Update other fields if provided
     if user_update.username:
         attributes["username"] = user_update.username
     if user_update.email:
         attributes["email"] = user_update.email
-    if user_update.avatar_url:
-        attributes["avatar_url"] = user_update.avatar_url
-    # Read before the update; an unchanged email in a resent form keeps the session.
-    signs_out = "password_hash" in attributes or (
-        user_update.email is not None and user_update.email != current_user.email
-    )
+    signs_out = "password_hash" in attributes or new_email
 
     async with uow:
         user = await uow.users.get_by_id(current_user.id)
@@ -118,7 +128,7 @@ async def update_me(
 
     # A new password or email signs out every session; a new username does not.
     if signs_out:
-        await session_store.invalidate_session(current_user.id)
+        await sign_out_everywhere(session_store, current_user.id)
 
     return response
 

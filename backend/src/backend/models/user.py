@@ -7,6 +7,7 @@ from sqlalchemy import (
     BINARY,
     TIMESTAMP,
     Boolean,
+    DateTime,
     Enum,
     Integer,
     String,
@@ -111,6 +112,9 @@ class User(Base, TimestampMixin):
         TIMESTAMP,
         nullable=True,
     )
+    # Set by a game master: no sign-in until then (naive UTC, like the rest)
+    suspended_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    suspension_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # relationships stats and achievements
     stats: Mapped[Optional["UserStats"]] = relationship(
         "UserStats", back_populates="user", uselist=False, cascade="all, delete-orphan"

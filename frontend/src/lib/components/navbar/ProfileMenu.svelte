@@ -5,10 +5,12 @@
 	let {
 		open = $bindable(false),
 		username,
+		gameMaster = false,
 		ontoggle
 	}: {
 		open?: boolean;
 		username: string;
+		gameMaster?: boolean;
 		ontoggle: () => void;
 	} = $props();
 
@@ -115,6 +117,16 @@
 			>
 				Settings
 			</a>
+
+			{#if gameMaster}
+				<a
+					href="/admin"
+					class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
+					onclick={closeMenu}
+				>
+					Admin
+				</a>
+			{/if}
 
 			<div class="my-1 border-t border-white/10"></div>
 

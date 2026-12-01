@@ -98,6 +98,15 @@
 						autocomplete="email"
 						bind:value={email}
 					/>
+					{#if data.user.hasPassword && email.trim() !== data.user.email}
+						<FormField
+							label="Current password"
+							name="current-password"
+							type="password"
+							autocomplete="current-password"
+							required={false}
+						/>
+					{/if}
 
 					<div>
 						<Button type="submit">Save changes</Button>

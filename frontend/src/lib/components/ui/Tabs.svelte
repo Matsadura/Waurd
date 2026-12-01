@@ -10,12 +10,22 @@
 
 	let { items, label = 'Sections', match = 'exact', class: className = '' }: Props = $props();
 
-	const isActive = (item: Props['items'][number]) => {
-		if (item.active !== undefined) return item.active;
-		return match === 'prefix'
-			? page.url.pathname === item.href || page.url.pathname.startsWith(item.href + '/')
-			: page.url.pathname === item.href;
-	};
+	const activeHref = $derived.by(() => {
+		const pathname = page.url.pathname;
+
+		if (match === 'exact') return pathname;
+
+		return items.reduce(
+			(best, item) =>
+				(pathname === item.href || pathname.startsWith(item.href + '/')) &&
+				item.href.length > best.length
+					? item.href
+					: best,
+			''
+		);
+	});
+
+	const isActive = (item: Props['items'][number]) => item.active ?? activeHref === item.href;
 </script>
 
 <nav aria-label={label} class={['flex flex-wrap gap-x-6 gap-y-1', className]}>

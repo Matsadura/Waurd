@@ -6,8 +6,10 @@ from backend.api.v1.endpoints import (
     friendship,
     leaderboards,
     matchmaking,
+    notifications,
     password,
     perks,
+    players,
     two_factor,
     users,
 )
@@ -44,12 +46,22 @@ api_v1_router.include_router(
 )
 
 api_v1_router.include_router(
+    players.router,
+    dependencies=[Depends(verify_csrf)],
+)
+
+api_v1_router.include_router(
     leaderboards.router,
     dependencies=[Depends(verify_csrf)],
 )
 
 api_v1_router.include_router(
     chat.router,
+    dependencies=[Depends(verify_csrf)],
+)
+
+api_v1_router.include_router(
+    notifications.router,
     dependencies=[Depends(verify_csrf)],
 )
 

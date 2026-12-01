@@ -6,7 +6,7 @@
 	const arena = getArena();
 </script>
 
-<div class="flex items-start justify-center gap-2 px-4">
+<div class="mx-auto grid w-full max-w-5xl grid-cols-4 gap-1.5 px-3 sm:grid-cols-8 sm:gap-2 md:flex md:items-start md:justify-center md:px-4">
 	{#each arena.slots as position, i}
 		{@const glyph = position !== null ? arena.glyph(position) : undefined}
 		{@const isTarget = arena.overIndex === i && arena.currentView === 'slots'}
@@ -14,10 +14,10 @@
 			{@attach arena.slotEl(i)}
 			style:aspect-ratio={FEEL.glyphAspectRatio}
 			class={[
-				'w-36 rounded border border-dashed transition-all duration-150',
+				'w-full rounded-sm border border-dashed transition-all duration-150 md:w-28 lg:w-32',
 				isTarget
-					? 'suspanse-pulse scale-105 border-arena-yallow-100 bg-amber-200/12 shadow-[0_0_22px_rgba(255,241,195,0.3)]'
-					: 'border-amber-100/30 bg-black/15'
+					? 'suspanse-pulse scale-105 border-warning-light bg-warning/15'
+					: 'border-bronze/50 bg-ink-950/45'
 			]}
 		>
 			{#key position}
@@ -49,27 +49,22 @@
 	.slot-card-inner {
 		animation: slot-snap 220ms cubic-bezier(0.22, 1, 0.36, 1);
 		transition:
-			transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+			transform 150ms ease-out,
 			filter 150ms ease-out;
 	}
 
 	.slot-card:hover:not([data-dragging]) .slot-card-inner {
 		transform: translateY(-4px);
-		filter: brightness(1.08) drop-shadow(0 8px 14px rgb(0 0 0 / 50%));
+		filter: brightness(1.08);
 	}
 
 	.slot-card:active:not([data-dragging]) .slot-card-inner {
 		transform: scale(0.96);
 	}
 
-	.slot-card:global([data-dragging]) .slot-card-inner {
-		transform: scale(1.06) rotate(-2deg);
-		filter: brightness(1.12) drop-shadow(0 18px 22px rgb(0 0 0 / 65%));
-	}
-
 	@keyframes slot-snap {
 		0% {
-			transform: scale(1.12) translateY(-8px);
+			transform: scale(1.1) translateY(-6px);
 		}
 		60% {
 			transform: scale(0.97) translateY(1px);
@@ -80,36 +75,31 @@
 	}
 
 	.valid-animation {
-		animation: valid-frames 300ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+		animation: valid-frames 300ms ease-in-out infinite;
 		--filter: sepia(1) saturate(4) hue-rotate(80deg);
 	}
 
 	.invalid-animation {
-		animation: valid-frames 300ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+		animation: valid-frames 300ms ease-in-out infinite;
 		--filter: sepia(1) saturate(4) hue-rotate(-40deg);
 	}
 
 	@keyframes valid-frames {
-		0% {
+		0%,
+		100% {
 			transform: translate(0, 0);
 			filter: none;
 		}
-		15% {
-			transform: translate(-12px, 4px);
+		20% {
+			transform: translate(-10px, 3px);
 			filter: var(--filter);
 		}
-		40% {
-			transform: translate(10px, 4px);
+		45% {
+			transform: translate(8px, 3px);
 		}
-		60% {
-			transform: translate(-6px, 3px);
-		}
-		80% {
-			transform: translate(3px, 1px);
+		70% {
+			transform: translate(-5px, 2px);
 			filter: var(--filter);
-		}
-		100% {
-			transform: translate(0, 0);
 		}
 	}
 

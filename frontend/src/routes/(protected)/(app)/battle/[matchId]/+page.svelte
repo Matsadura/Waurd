@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { FEEL, getArena, setArena } from '#lib/utils/arena.svelte.ts';
 	import './layout.css';
 
+	import BattleResult from './BattleResult.svelte';
 	import Slots from './Slots.svelte';
 	import Hand from './Hand.svelte';
 	import PileButton from './PileButton.svelte';
@@ -14,10 +16,7 @@
 	import TurnBanner from './TurnBanner.svelte';
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import Divider from '#lib/components/ui/Divider.svelte';
-	import Frame from '#lib/components/ui/Frame.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
-	import Stat from '#lib/components/ui/Stat.svelte';
 
 	let { data, form } = $props();
 
@@ -36,15 +35,21 @@
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
 
-	const winnerName = $derived.by(() => {
-		if (data.match.winner_id === null) {
-			return 'None';
-		} else if (data.match.winner_id === data.match.player1.id) {
-			return data.match.player1.username;
-		} else if (data.match.winner_id === data.match.player2?.id) {
-			return data.match.player2.username;
-		} else {
-			return 'Unknown';
+	$effect(() => {
+		if (data.match.status === 'ACTIVE' && isBattleOver) {
+			const first = setTimeout(() => {
+				refreshAll();
+			}, 700);
+			const retry = setTimeout(() => {
+				if (data.match.status === 'ACTIVE') {
+					refreshAll();
+				}
+			}, 2000);
+
+			return () => {
+				clearTimeout(first);
+				clearTimeout(retry);
+			};
 		}
 	});
 
@@ -62,12 +67,12 @@
 
 {#if data.match.status === 'ACTIVE'}
 	<div
-		class="bg relative flex h-dvh flex-col justify-end gap-10 overflow-hidden select-none md:gap-0"
+		class="arena-bg relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
 	>
 		<Hand />
 		<div class="contents" inert={arena.currentView === 'perks'}>
 			<div
-				class="mt-4 mb-auto flex flex-col items-stretch gap-2 px-3 md:flex-row md:items-start md:justify-between md:px-10"
+				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-12 md:flex md:justify-between md:px-10 md:pt-4"
 			>
 				<PlayerHUD
 					name={data.players.me.name}
@@ -92,37 +97,45 @@
 					isTurn={arena.turn === 'opponent'}
 				/>
 			</div>
+
 			<Slots />
-			{#if arena.battle.error}
-				<Notice variant="danger" class="mx-auto mt-3">{arena.battle.error}</Notice>
+
+			{#if form?.error}
+				<Notice variant="danger" class="mx-auto mt-2">{form.error}</Notice>
+			{:else if arena.battle.error}
+				<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
 			{/if}
-			<div class="mt-4 mr-10 flex w-fit gap-4 self-end lg:mr-32">
+
+			<div
+				class="mt-3 flex flex-wrap items-center justify-center gap-2 px-3 md:mt-4 md:mr-10 md:justify-end md:gap-3 lg:mr-32"
+			>
 				<CastButton />
 				<PassButton />
 				<PerksButton />
 			</div>
 
-			<div class="flex w-dvw items-end justify-between px-8 md:pb-5">
+			<div class="flex w-dvw items-end justify-between px-3 pb-2 sm:px-6 md:px-8 md:pb-5">
 				<PileButton
 					onclick={() => arena.setCurrentView('draw')}
 					number={arena.drawPile.length}
-					label="Show draw pile"
+					label="Draw pile"
 					type="draw"
 				/>
-				<!-- NOTE(ALI): This is a dirty hack to up left the slots and make them not touch the hand, do somthing better! -->
+				<!-- Keeps slots lifted cleanly above the hand fan -->
 				<div
-					class={['invisible cursor-pointer touch-none', FEEL.CardWidth]}
+					class={['invisible pointer-events-none touch-none', FEEL.CardWidth]}
 					style:aspect-ratio={FEEL.glyphAspectRatio}
 				></div>
 
 				<PileButton
 					onclick={() => arena.setCurrentView('discard')}
 					number={arena.discardPile.length}
-					label="Show discard pile"
+					label="Discard pile"
 					type="discard"
 				/>
 			</div>
 		</div>
+
 		{#if arena.currentView === 'perks'}
 			<PerksRack />
 		{:else if arena.currentView === 'draw'}
@@ -132,10 +145,11 @@
 		{/if}
 
 		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />
+
 		<form
 			method="POST"
 			use:enhance={handleAbandon}
-			class="absolute top-4 left-1/2 z-50 -translate-x-1/2"
+			class="absolute top-2 left-1/2 z-50 -translate-x-1/2 md:top-4"
 		>
 			<Button
 				type="submit"
@@ -147,13 +161,17 @@
 				{isBattleOver ? 'Back to Play' : 'Abandon'}
 			</Button>
 		</form>
+
 		<button
-			class="absolute bottom-10 left-5 rounded-md border border-white/20 bg-black/80 p-3 text-xs text-white"
-			onclick={() => (showDebugInfo = !showDebugInfo)}>Toggle debug info</button
+			class="absolute bottom-2 left-2 z-50 rounded-sm border border-bronze/40 bg-ink-950/80 px-2 py-1 text-xs text-ash hover:text-bone md:bottom-4 md:left-4"
+			onclick={() => (showDebugInfo = !showDebugInfo)}
 		>
+			Debug
+		</button>
+
 		{#if showDebugInfo}
 			<pre
-				class="absolute inset-0 max-h-[60%] w-full overflow-auto rounded border border-white/20 bg-black/80 p-3 text-left text-xs text-green-200 select-text">{JSON.stringify(
+				class="absolute inset-x-2 top-14 z-50 max-h-[60%] overflow-auto rounded-sm border border-bronze/40 bg-ink-950/95 p-3 text-left text-xs text-success-light select-text md:inset-x-6">{JSON.stringify(
 					{
 						battleId: data.match.id,
 						status: arena.battle.status,
@@ -168,40 +186,13 @@
 		{/if}
 	</div>
 {:else}
-	<div class="mx-auto w-full max-w-lg px-3 py-10 font-body text-bone sm:px-4">
-		<Frame class="fade-in text-center">
-			<h1 class="font-display text-4xl">
-				{data.match.status === 'FINISHED' ? 'Battle Finished' : 'Battle Ended'}
-			</h1>
-			<p class="mt-2 text-lg text-ash">
-				{data.match.player1.username} vs {data.match.player2?.username ?? 'Opponent'}
-			</p>
-
-			<Divider class="my-6" />
-
-			<dl class="text-left">
-				<Stat label="Status">{data.match.status}</Stat>
-				<Stat label="Winner">{winnerName}</Stat>
-				{#if data.match.end_reason}
-					<Stat label="End Reason">{data.match.end_reason}</Stat>
-				{/if}
-				<Stat label={data.match.player1.username}>{data.match.player1_final_hp ?? 0} HP</Stat>
-				{#if data.match.player2}
-					<Stat label={data.match.player2.username}>{data.match.player2_final_hp ?? 0} HP</Stat>
-				{/if}
-				<Stat label="Total Turns">{data.match.total_turns}</Stat>
-				<Stat label="Duration">{data.match.duration_seconds}s</Stat>
-			</dl>
-
-			<Divider class="my-6" />
-
-			<Button href="/play" variant="primary" class="w-full">Back to Play</Button>
-		</Frame>
-	</div>
+	<BattleResult match={data.match} casts={data.casts} myId={data.user.id} />
 {/if}
 
 <style>
-	.bg {
-		background: radial-gradient(ellipse 75% 65% at 50% 45%, #144434 0%, #0b2b20 55%, #04160f 100%);
+	.arena-bg {
+		background:
+			var(--grain),
+			radial-gradient(ellipse 75% 60% at 50% 40%, #332014 0%, #19100a 55%, var(--color-ink-950) 100%);
 	}
 </style>

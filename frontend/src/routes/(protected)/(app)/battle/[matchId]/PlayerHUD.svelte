@@ -1,11 +1,13 @@
 <script lang="ts">
+	import Avatar from '#lib/components/ui/Avatar.svelte';
+
 	type EffectName = 'defense' | 'weak' | 'vulnerable';
 	type Effect = { name: EffectName; amount: number };
 
-	const EFFECT_BADGE: Record<EffectName, { icon: string; colorClass: string }> = {
-		defense: { icon: '🛡', colorClass: 'text-sky-400' },
-		vulnerable: { icon: '✦', colorClass: 'text-purple-300' },
-		weak: { icon: '✧', colorClass: 'text-amber-300' }
+	const EFFECT_COLOR: Record<EffectName, string> = {
+		defense: 'border-info-light/50 text-info-light',
+		vulnerable: 'border-danger-light/50 text-danger-light',
+		weak: 'border-warning-light/50 text-warning-light'
 	};
 
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -52,40 +54,60 @@
 		}
 		return list;
 	});
+
+	let prevHp: number | null = null;
+	let changeId = 0;
+	let hpChange = $state<{ id: number; delta: number } | null>(null);
+	let shaking = $state(false);
+
+	$effect(() => {
+		const currentHp = hp;
+		let timerId: ReturnType<typeof setTimeout> | undefined;
+
+		if (prevHp !== null && currentHp !== prevHp) {
+			const delta = currentHp - prevHp;
+			changeId += 1;
+			hpChange = { id: changeId, delta };
+
+			if (delta < 0) {
+				shaking = true;
+				timerId = setTimeout(() => {
+					shaking = false;
+				}, 320);
+			}
+		}
+		prevHp = currentHp;
+
+		return () => {
+			if (timerId !== undefined) {
+				clearTimeout(timerId);
+			}
+		};
+	});
 </script>
 
 <section
 	class={[
-		'flex max-w-xl min-w-0 flex-1 items-center gap-2 p-1.5 font-kreon text-arena-yallow-100 md:gap-3',
+		'flex max-w-md min-w-0 flex-1 items-center gap-2 p-1 font-body text-bone md:gap-4 md:p-1.5',
 		mirrored && 'flex-row-reverse'
 	]}
 >
-	<div class="flex shrink-0 cursor-pointer flex-col items-center">
-		<a
-			class="size-10 cursor-pointer overflow-hidden rounded-full border-2 border-arena-yallow-100 bg-black/40 shadow-lg ring-2 shadow-arena-yallow-100/30 ring-black/30 hover:border-green-600 hover:shadow-green-600 sm:size-12 md:size-14 lg:size-16 2xl:size-20"
-			href="https://www.youtube.com/watch?v=xdovIDv6SHM"
-			target="_blank"
-		>
-			{#if avatar}
-				<img src={avatar} alt="" class="size-full object-cover" draggable="false" />
-			{:else}
-				<span class="grid size-full place-items-center text-lg md:text-2xl lg:text-3xl">
-					{name.charAt(0)}
-				</span>
-			{/if}
-		</a>
+	<div class="hidden shrink-0 flex-col items-center sm:flex">
+		<Avatar {name} src={avatar} class="size-12 text-xl md:size-16 md:text-3xl" />
 		<span
-			class="relative -mt-2 rounded-full border border-card-skill bg-arena-yallow-100 px-1.5 py-px text-xs leading-tight font-bold text-card-skill lg:text-sm"
+			class="relative -mt-2 border border-bronze/70 bg-ink-950 px-1.5 text-xs tracking-wider text-warning-light uppercase"
 		>
 			{label}
 		</span>
 	</div>
 
-	<div class="flex min-w-0 flex-1 flex-col gap-1 lg:gap-1.5">
+	<div class="flex min-w-0 flex-1 flex-col gap-1.5">
 		<header class={['flex items-center justify-between gap-2', mirrored && 'flex-row-reverse']}>
 			<h2
-				class="truncate text-base leading-snug font-bold md:text-xl lg:text-2xl"
-				class:turn-flash={isTurn}
+				class={[
+					'truncate font-display text-base leading-tight sm:text-xl md:text-2xl',
+					isTurn ? 'text-warning-light' : 'text-bone'
+				]}
 			>
 				{name}
 			</h2>
@@ -93,86 +115,94 @@
 			<!-- Clock -->
 			<span
 				class={[
-					'flex items-center justify-center gap-1 rounded bg-arena-yallow-100 px-2 py-0.5 text-sm leading-none font-bold text-card-skill tabular-nums motion-reduce:animate-none md:w-28 md:px-2.5 md:py-2.5 md:text-xl lg:w-32 lg:text-2xl',
-					isTurn && (seconds > 60 ? 'active-clock' : 'active-clock-danger')
+					'shrink-0 border px-2 py-0.5 text-sm leading-none font-semibold tabular-nums sm:text-base md:px-3 md:py-1.5 md:text-xl',
+					isTurn
+						? seconds > 60
+							? 'active-clock border-warning-light bg-primary text-bone'
+							: 'active-clock-danger border-danger-light bg-danger text-bone'
+						: 'border-bronze/50 bg-ink-900/90 text-ash'
 				]}
 			>
-				<svg
-					viewBox="0 0 24 24"
-					class="hidden size-4 md:block lg:size-5"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.5"
-					stroke-linecap="round"
-					aria-hidden="true"
-				>
-					<circle cx="12" cy="12" r="9" />
-					<path d="M12 7v5l3 2" />
-				</svg>
 				{timer}
 			</span>
 		</header>
 
-		<div
-			class="grid h-4 w-full grid-cols-1 overflow-hidden rounded border-2 border-arena-yallow-100/60 bg-black/50 shadow-inner shadow-green-900/90 md:h-5 lg:h-7"
-			role="meter"
-			aria-label="Health"
-			aria-valuemin={0}
-			aria-valuemax={maxHp}
-			aria-valuenow={hp}
-		>
-			<!-- Lagging damage trail -->
+		<div class="relative">
 			<div
 				class={[
-					'col-start-1 row-start-1 bg-rose-300 transition-all delay-300 duration-700 ease-out motion-reduce:transition-none',
-					mirrored && 'justify-self-end'
+					'grid h-5 w-full grid-cols-1 overflow-hidden border border-bronze/70 bg-ink-950 md:h-6',
+					shaking && 'shake border-danger-light'
 				]}
-				style:width="{healthBarPercentage}%"
-			></div>
-
-			<!-- Current health -->
-			<div
-				class={[
-					'col-start-1 row-start-1 border-rose-500/60 bg-rose-700 bg-linear-to-b from-white/25 to-transparent transition-all duration-300 ease-out motion-reduce:transition-none',
-					mirrored ? 'justify-self-end border-l-2' : 'border-r-2'
-				]}
-				style:width="{healthBarPercentage}%"
-			></div>
-			<!-- Ticks -->
-			<div class="col-start-1 row-start-1 grid grid-cols-4 divide-x-2 divide-arena-yallow-100/20">
-				<span></span><span></span><span></span><span></span>
-			</div>
-			<!-- HP text -->
-			<span
-				class={[
-					'col-start-1 row-start-1 self-center px-1.5 text-xs font-bold whitespace-nowrap drop-shadow-md md:px-2 md:text-sm lg:text-base',
-					mirrored && 'justify-self-end'
-				]}
+				role="meter"
+				aria-label="Health"
+				aria-valuemin={0}
+				aria-valuemax={maxHp}
+				aria-valuenow={hp}
 			>
-				{hp} / {maxHp}
-			</span>
+				<!-- Lagging damage trail -->
+				<div
+					class={[
+						'col-start-1 row-start-1 bg-danger-light/50 transition-all delay-300 duration-700 ease-out motion-reduce:transition-none',
+						mirrored && 'justify-self-end'
+					]}
+					style:width="{healthBarPercentage}%"
+				></div>
+
+				<!-- Current health -->
+				<div
+					class={[
+						'col-start-1 row-start-1 bg-danger transition-all duration-300 ease-out motion-reduce:transition-none',
+						mirrored ? 'justify-self-end' : ''
+					]}
+					style:width="{healthBarPercentage}%"
+				></div>
+
+				<!-- Ticks -->
+				<div class="col-start-1 row-start-1 grid grid-cols-4 divide-x divide-ink-950/50">
+					<span></span><span></span><span></span><span></span>
+				</div>
+
+				<!-- HP text -->
+				<span
+					class={[
+						'col-start-1 row-start-1 self-center px-2 text-xs font-semibold whitespace-nowrap text-bone drop-shadow-sm md:text-sm',
+						mirrored && 'justify-self-end'
+					]}
+				>
+					{hp} / {maxHp}
+				</span>
+			</div>
+
+			{#if hpChange !== null}
+				{#key hpChange.id}
+					<span
+						class={[
+							'hp-pop pointer-events-none absolute -top-2 z-20 font-display text-xl font-bold md:text-2xl',
+							mirrored ? 'left-2' : 'right-2',
+							hpChange.delta < 0 ? 'text-danger-light' : 'text-success-light'
+						]}
+					>
+						{hpChange.delta > 0 ? `+${hpChange.delta}` : hpChange.delta}
+					</span>
+				{/key}
+			{/if}
 		</div>
 
 		<!-- Effects -->
 		<ul
 			class={[
-				'flex flex-wrap items-center gap-1 text-xs font-bold md:gap-1.5 md:text-sm lg:text-base',
+				'flex min-h-5 flex-wrap items-center gap-1 text-xs md:gap-1.5 md:text-sm',
 				mirrored && 'flex-row-reverse'
 			]}
 		>
-			{#each effects as effect}
+			{#each effects as effect (effect.name)}
 				<li
 					class={[
-						'flex items-center gap-1 rounded-md border border-arena-yallow-100/30 bg-black/30 px-1.5',
-						mirrored && 'flex-row-reverse'
+						'badge-pop border bg-ink-950/80 px-1.5 py-0.5 capitalize',
+						EFFECT_COLOR[effect.name]
 					]}
-					aria-label="{effect.name} effect"
 				>
-					<span class={['text-base leading-none', EFFECT_BADGE[effect.name].colorClass]}>
-						{EFFECT_BADGE[effect.name].icon}
-					</span>
-					{effect.amount}
-					{effect.name[0].toLocaleUpperCase() + effect.name.slice(1).toLocaleLowerCase()}
+					{effect.amount} {effect.name}
 				</li>
 			{/each}
 		</ul>
@@ -185,65 +215,85 @@
 	}
 
 	@keyframes horizontal-shaking {
-		0% {
+		0%,
+		100% {
 			transform: translateX(0);
 		}
 		25% {
-			transform: translateX(5px);
+			transform: translateX(6px);
 		}
 		50% {
-			transform: translateX(-5px);
+			transform: translateX(-6px);
 		}
 		75% {
-			transform: translateX(5px);
+			transform: translateX(4px);
+		}
+	}
+
+	.hp-pop {
+		text-shadow: 0 2px 6px rgb(0 0 0 / 85%);
+		animation: hp-pop 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+
+	@keyframes hp-pop {
+		0% {
+			opacity: 0;
+			transform: translateY(6px) scale(0.75);
+		}
+		20% {
+			opacity: 1;
+			transform: translateY(-6px) scale(1.15);
 		}
 		100% {
-			transform: translateX(0);
+			opacity: 0;
+			transform: translateY(-30px) scale(0.95);
+			visibility: hidden;
 		}
 	}
 
-	.turn-flash {
-		outline-offset: 2px;
-		animation: turn-flash 800ms steps(1, end) 1;
+	.badge-pop {
+		animation: badge-pop 220ms ease-out;
 	}
 
-	@keyframes turn-flash {
-		0%,
-		40%,
-		80% {
-			color: var(--color-arena-yallow-100);
+	@keyframes badge-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.85);
 		}
-		20%,
-		60%,
-		100% {
-			color: var(--color-green-700);
-		}
-	}
-	.active-clock-danger {
-		animation: turn-ring-danger 700ms cubic-bezier(0.9, 0, 0.1, 1) infinite alternate;
-	}
-
-	@keyframes turn-ring-danger {
 		to {
-			background-color: var(--color-red-800);
-			color: var(--color-arena-yallow-100);
+			opacity: 1;
+			transform: scale(1);
 		}
 	}
 
 	.active-clock {
-		animation: turn-ring 1s cubic-bezier(0.9, 0, 0.1, 1) infinite alternate;
+		animation: active-clock 1.2s ease-in-out infinite alternate;
 	}
 
-	@keyframes turn-ring {
+	@keyframes active-clock {
 		to {
-			background-color: var(--color-card-skill);
-			color: var(--color-arena-yallow-100);
+			background-color: var(--color-ink-800);
+			color: var(--color-warning-light);
 		}
 	}
+
+	.active-clock-danger {
+		animation: active-clock-danger 700ms ease-in-out infinite alternate;
+	}
+
+	@keyframes active-clock-danger {
+		to {
+			background-color: var(--color-ink-950);
+			color: var(--color-danger-light);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.shake,
-		.turn-flash,
-		.active-clock {
+		.hp-pop,
+		.badge-pop,
+		.active-clock,
+		.active-clock-danger {
 			animation: none;
 		}
 	}

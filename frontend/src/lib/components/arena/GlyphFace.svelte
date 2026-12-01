@@ -45,8 +45,8 @@
      cause all the units are ralative to the container size 
 	 something apperntly tailwnid never planed to support? 
 	 look up maybe I am wrong? -->
-<article class="card rounded" data-type={glyph.type} style:aspect-ratio={FEEL.glyphAspectRatio}>
-	<div class="card__frame rounded">
+<article class="card rounded-sm" data-type={glyph.type} style:aspect-ratio={FEEL.glyphAspectRatio}>
+	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
 				<span class="card__rank">{glyph.letter}</span>
@@ -59,7 +59,7 @@
 
 		<footer class="card__footer">
 			<p class="card__description">
-				{effect.before}<b class="text-yellow-400">{glyph.effect_value}</b>{effect.after}
+				{effect.before}<b class="text-warning-light">{glyph.effect_value}</b>{effect.after}
 			</p>
 		</footer>
 	</div>
@@ -67,42 +67,45 @@
 
 <style>
 	.card {
-		--card-bg: #063528;
-		--card-outer-border: var(--color-green-800);
-		--card-text: #fff1c3;
-		--card-subtext: #fee2e2;
-		--card-border: #fff1c3;
+		/* The only color you set. Everything below is derived from it. */
+		--card-color: white;
+		--card-color: var(--color-success-light);
 
+		--card-frame: var(--card-color);
+		--card-outer-border: color-mix(in oklab, var(--card-color) 40%, black);
+		--card-bg: color-mix(in oklab, var(--card-color) 40%, black);
+		--card-glow: color-mix(in oklab, var(--card-color) 20%, transparent); /* inner shadow */
+		/*--card-accent: color-mix(in oklab, var(--card-color) 60%, white); */ /* Icons color */
+		--card-text: color-mix(in oklab, var(--card-color) 10%, white); /* Text color */
+
+		--card-accent: var(--color-green-500);
 		container-type: inline-size;
 		width: 100%;
-		padding: 0.4cqi;
+		padding: 0.3cqi;
 		background-color: var(--card-bg);
 		color: var(--card-text);
-		font-family: 'Kreon', serif;
+		font-family: var(--font-body);
 		border: 1px solid var(--card-outer-border);
 		user-select: none;
 	}
 
-	.card[data-type='power'] {
-		--card-bg: #063528;
-		--card-outer-border: var(--color-green-800);
+	/* Variants now only override one variable */
+	/* .card[data-type='power'] {
+		--card-color: var(--color-success-light);
 	}
 
 	.card[data-type='skill'] {
-		--card-bg: #36070a;
-		--card-outer-border: #8a2c21;
-	}
+		--card-color: var(--color-info-light);
+	} */
 
 	.card__frame {
 		display: flex;
 		height: 100%;
 		flex-direction: column;
 		justify-content: space-between;
-		border: 2cqi solid var(--card-border);
+		border: 1.4cqi solid var(--card-frame);
 		padding: 2.5cqi;
-		box-shadow:
-			rgba(212, 206, 152, 0.25) 0px 6px 12px -2px,
-			rgba(194, 193, 128, 0.3) 0px 3px 7px -3px;
+		box-shadow: inset 0 0 10cqi var(--card-glow);
 	}
 
 	.card__header {
@@ -118,22 +121,28 @@
 	}
 
 	.card__rank {
+		font-family: var(--font-display);
 		font-size: 20cqi;
 	}
 
 	.card__type {
-		font-size: 12cqi;
+		font-size: 11cqi;
+		letter-spacing: 0.08em;
+		color: var(--card-accent);
 	}
 
 	.card__icon {
-		font-size: 20cqi;
-		line-height: 0.9;
+		font-size: 18cqi;
+		line-height: 1;
 		text-align: start;
+		padding-left: 2cqi;
+		color: var(--card-accent);
 	}
 
 	.card__body {
+		font-family: var(--font-display);
 		text-align: center;
-		font-size: 50cqi;
+		font-size: 52cqi;
 		line-height: 1;
 	}
 
@@ -145,11 +154,11 @@
 		justify-content: center;
 		text-align: center;
 		line-height: 1.25;
-		min-height: 50cqi;
+		min-height: 46cqi;
 	}
 
 	.card__description {
-		font-size: 10cqi;
-		margin-bottom: 8cqi;
+		font-size: 11cqi;
+		margin-bottom: 6cqi;
 	}
 </style>

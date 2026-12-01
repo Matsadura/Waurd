@@ -1,9 +1,7 @@
-import { error, fail, redirect } from '@sveltejs/kit';
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
-import { errorMessage } from '#lib/server/api.ts';
+import { error, redirect } from '@sveltejs/kit';
+import { errorMessage, serverAPIFetch } from '#lib/server/api.ts';
+import type { MatchStatus } from '#lib/utils/matchmaking.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-export type MatchStatus = 'WAITING' | 'ACTIVE' | 'FINISHED' | 'ABANDONED';
 
 export type MatchPlayer = {
 	id: string;
@@ -30,9 +28,7 @@ export type MatchDetail = {
 };
 
 export const load: PageServerLoad = async ({ fetch, locals, params }) => {
-	const matchRes = await fetch(
-		`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/${params.matchId}`
-	);
+	const matchRes = await serverAPIFetch(fetch, 'GET', `/matchmaking/matches/${params.matchId}`);
 
 	if (!matchRes.ok) {
 		error(
@@ -82,12 +78,7 @@ export const actions: Actions = {
 		if (!matchId) {
 			redirect(303, '/play');
 		} else {
-			await fetch(
-				`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/${matchId}/abandon`,
-				{
-					method: 'DELETE'
-				}
-			);
+			await serverAPIFetch(fetch, 'DELETE', `/matchmaking/matches/${matchId}/abandon`);
 			redirect(303, '/play');
 		}
 	}

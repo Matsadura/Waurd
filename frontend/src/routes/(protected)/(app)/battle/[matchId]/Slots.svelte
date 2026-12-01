@@ -6,7 +6,9 @@
 	const arena = getArena();
 </script>
 
-<div class="mx-auto grid w-full max-w-5xl grid-cols-4 gap-1.5 px-3 sm:grid-cols-8 sm:gap-2 md:flex md:items-start md:justify-center md:px-4">
+<div
+	class="mx-auto grid w-full max-w-7xl grid-cols-4 gap-2 px-3 sm:grid-cols-8 sm:gap-2.5 md:flex md:items-start md:justify-center md:px-4"
+>
 	{#each arena.slots as position, i}
 		{@const glyph = position !== null ? arena.glyph(position) : undefined}
 		{@const isTarget = arena.overIndex === i && arena.currentView === 'slots'}
@@ -14,7 +16,7 @@
 			{@attach arena.slotEl(i)}
 			style:aspect-ratio={FEEL.glyphAspectRatio}
 			class={[
-				'w-full rounded-sm border border-dashed transition-all duration-150 md:w-28 lg:w-32',
+				'w-full rounded-sm border border-dashed transition-all duration-150 md:w-32 lg:w-36 xl:w-40',
 				isTarget
 					? 'suspanse-pulse scale-105 border-warning-light bg-warning/15'
 					: 'border-bronze/50 bg-ink-950/45'

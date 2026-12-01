@@ -1,5 +1,4 @@
 <script lang="ts">
-	import GlyphFace from '#lib/components/arena/GlyphFace.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
@@ -84,71 +83,16 @@
 	</div>
 {/snippet}
 
-{#snippet castCard(cast: MatchCast, alignRight: boolean)}
-	{@const statuses = cast.status_effects_applied ? Object.entries(cast.status_effects_applied) : []}
-	{@const hasEffects =
-		cast.damage_dealt > 0 || cast.heal_amount > 0 || cast.defense_gained > 0 || statuses.length > 0}
-
-	<div class="rounded-sm border border-bronze/40 bg-ink-950/75 p-4 shadow-md">
-		<p
-			class={[
-				'text-sm font-semibold tracking-widest uppercase',
-				alignRight ? 'text-warning-light md:text-right' : 'text-danger-light'
-			]}
-		>
-			Turn {cast.turn_number}
-		</p>
-		<div
-			class={[
-				'mt-1 px-1 font-display text-3xl tracking-wider text-bone',
-				alignRight && 'md:text-right'
-			]}
-		>
-			{cast.word_played}
-		</div>
-		<div class={['mt-2.5 flex flex-wrap gap-2 text-base', alignRight && 'md:justify-end']}>
-			{#if cast.damage_dealt > 0}
-				<span class="rounded-sm bg-danger/25 px-2.5 py-0.5 text-danger-light">
-					{cast.damage_dealt} damage
-				</span>
-			{/if}
-			{#if cast.heal_amount > 0}
-				<span class="rounded-sm bg-success/25 px-2.5 py-0.5 text-success-light">
-					+{cast.heal_amount} HP
-				</span>
-			{/if}
-			{#if cast.defense_gained > 0}
-				<span class="rounded-sm bg-info/25 px-2.5 py-0.5 text-info-light">
-					+{cast.defense_gained} defense
-				</span>
-			{/if}
-			{#each statuses as [name, turns]}
-				<span
-					class={[
-						'rounded-sm px-2.5 py-0.5 capitalize',
-						name === 'vulnerable'
-							? 'bg-purple-900/40 text-purple-300'
-							: 'bg-warning/25 text-warning-light'
-					]}
-				>
-					{name} ({turns}t)
-				</span>
-			{/each}
-			{#if !hasEffects}
-				<span class="text-ash">Blocked</span>
-			{/if}
-		</div>
-	</div>
-{/snippet}
-
-<div class="mx-auto w-full max-w-4xl space-y-8 px-3 py-8 font-body text-bone sm:px-6">
-	<Frame class="fade-in text-center">
+<div
+	class="mx-auto grid w-full max-w-7xl grid-cols-1 gap-5 px-3 py-5 font-body text-bone sm:px-6 lg:h-dvh lg:grid-cols-[1.05fr_1fr] lg:items-stretch lg:overflow-hidden"
+>
+	<Frame class="flex flex-col justify-center text-center">
 		{#if match.status === 'ABANDONED'}
-			<h1 class="font-display text-6xl text-ash sm:text-7xl">Abandoned</h1>
+			<h1 class="font-display text-5xl text-ash sm:text-6xl">Abandoned</h1>
 		{:else if iAmInMatch}
 			<h1
 				class={[
-					'font-display text-6xl sm:text-7xl',
+					'font-display text-5xl sm:text-6xl',
 					iWon
 						? 'text-warning-light text-shadow-green-200/50 text-shadow-lg'
 						: 'text-danger-light text-shadow-lg text-shadow-red-400/50'
@@ -157,20 +101,18 @@
 				{iWon ? 'Victory' : 'Defeat'}
 			</h1>
 		{:else}
-			<h1
-				class="font-display text-6xl text-warning-light drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] sm:text-7xl"
-			>
+			<h1 class="font-display text-5xl text-warning-light drop-shadow-lg sm:text-6xl">
 				{match.winner_id === match.player1.id ? match.player1.username : match.player2?.username} Wins
 			</h1>
 		{/if}
 
-		<p class="mt-2 text-xl text-ash">
+		<p class="mt-1.5 text-lg text-ash">
 			{#if match.status === 'ABANDONED'}
 				Ended before a winner was decided.
 			{:else}
 				In turn #{match.total_turns}
 				{#if match.end_reason}
-					<span class=" text-shadow-danger/40 text-shadow-lg"
+					<span class="text-shadow-danger/40 text-shadow-lg"
 						>{match.winner_id !== match.player1.id
 							? match.player1.username
 							: match.player2?.username}</span
@@ -181,7 +123,7 @@
 		</p>
 
 		<!-- Players -->
-		<div class="mt-8 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+		<div class="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
 			{@render playerCard(
 				match.player1,
 				match.player1_final_hp,
@@ -201,33 +143,33 @@
 			{/if}
 		</div>
 
-		<Divider class="my-7" />
+		<Divider class="my-4" />
 
 		<div class="grid grid-cols-3 gap-4">
 			<div>
-				<p class="font-display text-3xl text-bone tabular-nums sm:text-4xl">{casts.length}</p>
-				<p class="text-base text-ash">Words cast</p>
+				<p class="font-display text-3xl text-bone tabular-nums">{casts.length}</p>
+				<p class="text-sm text-ash">Words cast</p>
 			</div>
 			<div>
-				<p class="font-display text-3xl text-bone tabular-nums sm:text-4xl">
+				<p class="font-display text-3xl text-bone tabular-nums">
 					{formatDuration(match.duration_seconds)}
 				</p>
-				<p class="text-base text-ash">Duration</p>
+				<p class="text-sm text-ash">Duration</p>
 			</div>
 			<div>
-				<p class="font-display text-3xl text-bone tabular-nums sm:text-4xl">
+				<p class="font-display text-3xl text-bone tabular-nums">
 					{Math.floor(match.time_control_seconds / 60)} min
 				</p>
-				<p class="text-base text-ash">Time control</p>
+				<p class="text-sm text-ash">Time control</p>
 			</div>
 		</div>
 
 		{#if bestCast !== null}
-			<Divider class="my-7" />
+			<Divider class="my-4" />
 
-			<Frame variant="border" class="mx-auto my-4 w-fit p-8">
-				<p class="mb-6 text-base text-lg tracking-[0.2em] uppercase">Word of the Battle</p>
-				<p class="font-display text-4xl tracking-widest text-warning-light sm:text-5xl">
+			<Frame variant="border" class="mx-auto my-2 w-fit px-8 py-4">
+				<p class="mb-2 text-sm tracking-[0.2em] text-ash uppercase">Word of the Battle</p>
+				<p class="font-display text-3xl tracking-widest text-warning-light sm:text-4xl">
 					{bestCast.word_played}
 				</p>
 				<p class="mt-1 text-base">
@@ -235,75 +177,105 @@
 						>{bestCast.damage_dealt} damage</span
 					>
 					on turn #{bestCast.turn_number}
-				</p>
-				<p class="mt-1 text-lg text-ash">
-					By {bestCast.player_id === match.player1.id
-						? match.player1.username
-						: match.player2?.username}
+					<span class="text-ash">
+						· {bestCast.player_id === match.player1.id
+							? match.player1.username
+							: match.player2?.username}
+					</span>
 				</p>
 			</Frame>
 		{/if}
 
-		<Divider class="my-7" />
+		<Divider class="my-4" />
 
-		<Button href="/play" variant="primary" size="lg">New Battle</Button>
+		<div>
+			<Button href="/play" variant="primary" size="lg">New Battle</Button>
+		</div>
 	</Frame>
 
 	<!-- The History -->
-	<Frame>
-		<h2 class="text-center font-display text-4xl text-bone">The History</h2>
+	<Frame class="flex min-h-0 flex-col">
+		<h2 class="shrink-0 text-center font-display text-3xl text-bone sm:text-4xl">The History</h2>
 
 		{#if casts.length === 0}
-			<p class="mt-6 text-center text-xl text-secondary-light">
+			<p class="my-auto py-8 text-center text-xl text-secondary-light">
 				The battle ended before it began...
 			</p>
 		{:else}
-			<div class="mt-6 grid-cols-[1fr_2.5rem_1fr] items-center font-display text-3xl md:grid">
-				<span class="pr-6 text-right text-warning-light">{match.player1.username}</span>
-				<span></span>
-				<span class="pl-6 text-left text-danger-light">
-					{match.player2?.username ?? 'Opponent'}
-				</span>
-			</div>
+			<ol
+				class="history-scroll mt-4 max-h-96 min-h-0 flex-1 divide-y divide-bronze/20 overflow-y-auto border border-bronze/40 bg-ink-950/75 font-body text-sm lg:max-h-none"
+			>
+				{#each casts as cast (cast.id)}
+					{@const isPlayer1 = cast.player_id === match.player1.id}
+					{@const casterName = isPlayer1
+						? match.player1.username
+						: (match.player2?.username ?? 'Opponent')}
+					{@const statuses = cast.status_effects_applied
+						? Object.entries(cast.status_effects_applied)
+						: []}
+					{@const hasEffects =
+						cast.damage_dealt > 0 ||
+						cast.heal_amount > 0 ||
+						cast.defense_gained > 0 ||
+						statuses.length > 0}
 
-			<div class="relative mt-6">
-				<div
-					class="absolute top-0 bottom-0 left-4 w-px bg-bronze/60 md:left-1/2 md:-translate-x-1/2"
-				></div>
-
-				<ol class="space-y-5">
-					{#each casts as cast (cast.id)}
-						{@const isPlayer1 = cast.player_id === match.player1.id}
-						<li
-							class="relative grid grid-cols-[2rem_1fr] items-center gap-3 md:grid-cols-[1fr_2.5rem_1fr] md:gap-0"
+					<li
+						class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 transition-colors hover:bg-ink-900/80 sm:flex-nowrap"
+					>
+						<span class="w-7 shrink-0 text-xs text-ash tabular-nums">
+							#{String(cast.turn_number).padStart(2, '0')}
+						</span>
+						<span
+							class={[
+								'max-w-28 shrink-0 truncate font-semibold',
+								isPlayer1 ? 'text-warning-light' : 'text-info-light'
+							]}
 						>
-							<div class="hidden md:block md:pr-6">
-								{#if isPlayer1}
-									{@render castCard(cast, true)}
-								{/if}
-							</div>
-
-							<div class="flex justify-center">
+							{casterName}
+						</span>
+						<span class="shrink-0 font-display text-base tracking-wider text-bone">
+							[{cast.word_played}]
+						</span>
+						<div class="flex flex-wrap items-center gap-1 text-xs sm:ml-auto sm:justify-end">
+							{#if cast.damage_dealt > 0}
+								<span
+									class="rounded-sm bg-danger/25 px-2 py-0.5 whitespace-nowrap text-danger-light"
+								>
+									{cast.damage_dealt} damage
+								</span>
+							{/if}
+							{#if cast.heal_amount > 0}
+								<span
+									class="rounded-sm bg-success/25 px-2 py-0.5 whitespace-nowrap text-success-light"
+								>
+									+{cast.heal_amount} HP
+								</span>
+							{/if}
+							{#if cast.defense_gained > 0}
+								<span class="rounded-sm bg-info/25 px-2 py-0.5 whitespace-nowrap text-info-light">
+									+{cast.defense_gained} defense
+								</span>
+							{/if}
+							{#each statuses as [name, turns]}
 								<span
 									class={[
-										'relative z-10 size-3.5 rounded-full border-2 border-ink-950 ring-2',
-										isPlayer1
-											? 'bg-warning-light ring-warning-light/40'
-											: 'bg-danger-light ring-danger-light/40'
+										'rounded-sm px-2 py-0.5 whitespace-nowrap capitalize',
+										name === 'vulnerable'
+											? 'bg-purple-900/40 text-purple-300'
+											: 'bg-warning/25 text-warning-light'
 									]}
-								></span>
-							</div>
-
-							<div class="md:pl-6">
-								<div class={isPlayer1 ? 'md:hidden' : ''}>
-									{@render castCard(cast, false)}
-								</div>
-							</div>
-						</li>
-					{/each}
-				</ol>
-			</div>
-			<div class="mt-6 text-center font-body text-xl text-secondary-light">
+								>
+									{name} ({turns}t)
+								</span>
+							{/each}
+							{#if !hasEffects}
+								<span class="text-ash">Blocked</span>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ol>
+			<div class="mt-4 shrink-0 text-center font-body text-base text-secondary-light sm:text-lg">
 				{#if match.end_reason}
 					<span>Let the history forever hold that</span>
 					&rdquo;<span class="text-shadow-danger/40 text-shadow-lg"
@@ -317,3 +289,27 @@
 		{/if}
 	</Frame>
 </div>
+
+<style>
+	.history-scroll {
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-bronze) var(--color-ink-950);
+	}
+
+	.history-scroll::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	.history-scroll::-webkit-scrollbar-track {
+		background: var(--color-ink-950);
+	}
+
+	.history-scroll::-webkit-scrollbar-thumb {
+		background: color-mix(in srgb, var(--color-bronze) 65%, transparent);
+		border-radius: 2px;
+	}
+
+	.history-scroll::-webkit-scrollbar-thumb:hover {
+		background: var(--color-warning-light);
+	}
+</style>

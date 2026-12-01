@@ -98,16 +98,22 @@
 				/>
 			</div>
 
-			<Slots />
-
 			{#if form?.error}
-				<Notice variant="danger" class="mx-auto mt-2">{form.error}</Notice>
+				<div class="error-flicker mb-4 text-center">
+					<Notice variant="danger" class="mx-auto mt-2">{form.error}</Notice>
+				</div>
 			{:else if arena.battle.error}
-				<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
+				{#key arena.battle.error}
+					<div class="error-flicker mb-4 text-center">
+						<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
+					</div>
+				{/key}
 			{/if}
 
+			<Slots />
+
 			<div
-				class="mt-3 flex flex-wrap items-center justify-center gap-2 px-3 md:mt-4 md:mr-10 md:justify-end md:gap-3 lg:mr-32"
+				class="mt-5 flex flex-wrap items-center justify-center gap-2 px-3 md:mt-4 md:mr-10 md:justify-end md:gap-3 lg:mr-32"
 			>
 				<CastButton />
 				<PassButton />
@@ -123,7 +129,7 @@
 				/>
 				<!-- Keeps slots lifted cleanly above the hand fan -->
 				<div
-					class={['invisible pointer-events-none touch-none', FEEL.CardWidth]}
+					class={['pointer-events-none invisible touch-none', FEEL.CardWidth]}
 					style:aspect-ratio={FEEL.glyphAspectRatio}
 				></div>
 
@@ -193,6 +199,33 @@
 	.arena-bg {
 		background:
 			var(--grain),
-			radial-gradient(ellipse 75% 60% at 50% 40%, #332014 0%, #19100a 55%, var(--color-ink-950) 100%);
+			radial-gradient(
+				ellipse 75% 60% at 50% 40%,
+				#332014 0%,
+				#19100a 55%,
+				var(--color-ink-950) 100%
+			);
+	}
+
+	.error-flicker {
+		animation: error-flicker 450ms ease-in-out;
+	}
+
+	@keyframes error-flicker {
+		0%,
+		50%,
+		100% {
+			opacity: 1;
+		}
+		25%,
+		75% {
+			opacity: 0.15;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.error-flicker {
+			animation: none;
+		}
 	}
 </style>

@@ -1,38 +1,53 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import type { SVGAttributes } from 'svelte/elements';
 	import { FEEL } from '#lib/utils/arena.svelte.ts';
 	import type { GlyphEffectType, ServerGlyph } from '#lib/utils/battleSocket.svelte.ts';
+	import ShardSwordIcon from '~icons/game-icons/pointy-sword';
+	import ShieldReflect from '~icons/game-icons/shield-reflect';
+	import BrokenHeartIcon from '~icons/game-icons/broken-heart';
+	import ShatteredSwordIcon from '~icons/game-icons/armor-downgrade';
+	import HealthNormal from '~icons/game-icons/health-normal';
+
+	type IconComponent = Component<SVGAttributes<SVGSVGElement>>;
 
 	type EffectConfig = {
 		before: string;
 		after: string;
-		icon: string;
+		icon: IconComponent;
+		color: string;
 	};
 
 	const EFFECT_CONFIG: Record<GlyphEffectType, EffectConfig> = {
 		damage: {
 			before: 'Deal ',
 			after: ' damage.',
-			icon: '⚔'
+			icon: ShardSwordIcon,
+			color: 'text-red-500'
 		},
 		heal: {
 			before: 'Heal ',
 			after: ' HP.',
-			icon: '✚'
+			icon: HealthNormal,
+			color: 'text-green-300'
 		},
 		defense: {
 			before: 'Gain ',
 			after: ' defense.',
-			icon: '🛡'
+			icon: ShieldReflect,
+			color: 'text-blue-300'
 		},
 		vulnerable: {
 			before: 'Apply ',
 			after: ' Vulnerable.',
-			icon: '✦'
+			icon: BrokenHeartIcon,
+			color: 'text-pink-500'
 		},
 		weak: {
 			before: 'Apply ',
 			after: ' Weak.',
-			icon: '✧'
+			icon: ShatteredSwordIcon,
+			color: 'text-yellow-400'
 		}
 	};
 
@@ -49,10 +64,18 @@
 	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
-				<span class="card__rank">{glyph.letter}</span>
+				<span class="card__rank relative"
+					>{glyph.letter}
+					<b
+						class="absolute top-[12cqi] left-[16cqi] font-body text-[12cqi] text-warning-light tabular-nums"
+						>{glyph.effect_value}</b
+					>
+				</span>
 				<span class="card__type">{glyph.type.toUpperCase()}</span>
 			</div>
-			<p class="card__icon">{effect.icon}</p>
+			<div class="card__icon">
+				<effect.icon class={effect.color} aria-hidden="true" />
+			</div>
 		</header>
 
 		<main class="card__body">{glyph.letter}</main>
@@ -69,7 +92,7 @@
 	.card {
 		/* The only color you set. Everything below is derived from it. */
 		--card-color: white;
-		--card-color: var(--color-success-light);
+		--card-color: var(--color-stone-500);
 
 		--card-frame: var(--card-color);
 		--card-outer-border: color-mix(in oklab, var(--card-color) 40%, black);
@@ -90,13 +113,13 @@
 	}
 
 	/* Variants now only override one variable */
-	/* .card[data-type='power'] {
-		--card-color: var(--color-success-light);
+	.card[data-type='power'] {
+		--card-frame: var(--color-success-light);
 	}
 
 	.card[data-type='skill'] {
-		--card-color: var(--color-info-light);
-	} */
+		--card-frame: var(--color-info-light);
+	}
 
 	.card__frame {
 		display: flex;
@@ -128,15 +151,14 @@
 	.card__type {
 		font-size: 11cqi;
 		letter-spacing: 0.08em;
-		color: var(--card-accent);
+		color: var(--card-text);
 	}
 
 	.card__icon {
-		font-size: 18cqi;
-		line-height: 1;
+		font-size: 12cqi;
 		text-align: start;
-		padding-left: 2cqi;
-		color: var(--card-accent);
+		padding-left: 3cqi;
+		margin-top: 3cqi;
 	}
 
 	.card__body {

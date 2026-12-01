@@ -73,7 +73,7 @@
 				shaking = true;
 				timerId = setTimeout(() => {
 					shaking = false;
-				}, 320);
+				}, 1020);
 			}
 		}
 		prevHp = currentHp;
@@ -88,7 +88,7 @@
 
 <section
 	class={[
-		'flex max-w-md min-w-0 flex-1 items-center gap-2 p-1 font-body text-bone md:gap-4 md:p-1.5',
+		'relative flex max-w-md min-w-0 flex-1 items-center gap-2 p-1 font-body text-bone md:gap-4 md:p-1.5',
 		mirrored && 'flex-row-reverse'
 	]}
 >
@@ -172,20 +172,6 @@
 					{hp} / {maxHp}
 				</span>
 			</div>
-
-			{#if hpChange !== null}
-				{#key hpChange.id}
-					<span
-						class={[
-							'hp-pop pointer-events-none absolute -top-2 z-20 font-display text-xl font-bold md:text-2xl',
-							mirrored ? 'left-2' : 'right-2',
-							hpChange.delta < 0 ? 'text-danger-light' : 'text-success-light'
-						]}
-					>
-						{hpChange.delta > 0 ? `+${hpChange.delta}` : hpChange.delta}
-					</span>
-				{/key}
-			{/if}
 		</div>
 
 		<!-- Effects -->
@@ -202,11 +188,27 @@
 						EFFECT_COLOR[effect.name]
 					]}
 				>
-					{effect.amount} {effect.name}
+					{effect.amount}
+					{effect.name}
 				</li>
 			{/each}
 		</ul>
 	</div>
+	{#if hpChange !== null}
+		{#key hpChange.id}
+			<span
+				class={[
+					'hp-pop pointer-events-none absolute bottom-2 z-20 font-display text-xl font-bold text-shadow-md md:text-2xl',
+					mirrored ? 'left-2' : 'right-2',
+					hpChange.delta < 0
+						? 'text-red-600 text-shadow-red-400'
+						: 'text-green-200 text-shadow-green-400'
+				]}
+			>
+				{hpChange.delta > 0 ? `+${hpChange.delta}` : hpChange.delta}
+			</span>
+		{/key}
+	{/if}
 </section>
 
 <style>
@@ -231,8 +233,7 @@
 	}
 
 	.hp-pop {
-		text-shadow: 0 2px 6px rgb(0 0 0 / 85%);
-		animation: hp-pop 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+		animation: hp-pop 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 	}
 
 	@keyframes hp-pop {
@@ -240,9 +241,9 @@
 			opacity: 0;
 			transform: translateY(6px) scale(0.75);
 		}
-		20% {
+		80% {
 			opacity: 1;
-			transform: translateY(-6px) scale(1.15);
+			transform: translateY(-6px) scale(1.6);
 		}
 		100% {
 			opacity: 0;

@@ -201,5 +201,6 @@ __marimo__/
 node_modules/
 
 
-# Vault sensitive data and temporary files
-vault/scripts/vault-data.tar.gz
+# logstash
+/elk/.env.logstash
+/elk/.env.kibana

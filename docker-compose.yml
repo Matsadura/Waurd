@@ -30,6 +30,7 @@ services:
       driver: gelf
       options:
         gelf-address: "udp://127.0.0.1:12201"
+        tag: "waurd-backend"
     depends_on:
       db:
         condition: service_healthy
@@ -67,57 +68,59 @@ services:
       retries: 10
       start_period: 15s
   
-
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.0
-    container_name: elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    hostname: elasticsearch
     restart: unless-stopped
+    tty: true
     environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
-    ports:
-      - "9200:9200"
+      discovery.type: single-node
     volumes:
       - es_data:/usr/share/elasticsearch/data
-    mem_limit: 1g
-    networks:
-      - elastic
-
-  kibana:
-    image: docker.elastic.co/kibana/kibana:9.2.0
-    container_name: kibana
-    restart: unless-stopped
-    environment:
-      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
-      - NODE_OPTIONS=--max-old-space-size=512
-    ports:
-      - "5601:5601"
-    depends_on:
-      - elasticsearch
+      - es_config:/usr/share/elasticsearch/config
     mem_limit: 1g
     networks:
       - elastic
 
   logstash:
-    image: docker.elastic.co/logstash/logstash:9.2.0
+    image: docker.elastic.co/logstash/logstash:9.5.7
     restart: unless-stopped
+    env_file:
+      - ./elk/.env.logstash
     environment:
       LS_JAVA_OPTS: "-Xms512m -Xmx512m"
+      API_HTTP_HOST: "127.0.0.1"
+    mem_limit: 1g
     ports:
       - "127.0.0.1:12201:12201/udp"
     volumes:
       - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
-    depends_on:
-      - elasticsearch
+      - ./elk/certs/http_ca.crt:/usr/share/logstash/config/http_ca.crt:ro
+    networks:
+      - elastic    
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    restart: unless-stopped
+    env_file:
+      - ./elk/.env.kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["https://elasticsearch:9200"]'
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: '["/usr/share/kibana/config/http_ca.crt"]'
+    ports:
+      - "127.0.0.1:5601:5601"
+    volumes:
+      - ./elk/certs/http_ca.crt:/usr/share/kibana/config/http_ca.crt:ro
     networks:
       - elastic
+
+
 volumes:
   redis_data:
     driver: local
   mysql_data:
   es_data:
-  filebeat_data:
+  es_config:
 networks:
   elastic:
     driver: bridge

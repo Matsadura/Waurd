@@ -203,7 +203,8 @@ __marimo__/
 .vscode
 node_modules/
 
-
-# logstash
-/elk/.env.logstash
-/elk/.env.kibana
+# ELK certificates and private keys
+*.key
+*.crt
+*.csr
+*.srl

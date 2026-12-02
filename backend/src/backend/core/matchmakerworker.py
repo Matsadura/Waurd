@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -113,6 +114,14 @@ class MatchmakerWorker:
                 )
                 # Put both back in the queue instead of letting the claim expire.
                 await self.queue_store.release_pair(p1_id, p2_id)
+            else:
+                # the usual wait shown before queueing; never undoes the match
+                now = datetime.now(UTC)
+                for ticket in (player_a, player_b):
+                    queued_at = datetime.fromisoformat(ticket["queued_at"])
+                    await self.queue_store.record_wait(
+                        mode, (now - queued_at).total_seconds()
+                    )
 
     async def start_loop(self) -> None:
         """Runs continuous queue sweeps every second."""

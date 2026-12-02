@@ -1,6 +1,7 @@
 from backend.api.dependencies.auth import get_current_user
 from backend.db.session import get_db
-from backend.models.notification import Notification
+from backend.models.match import Match, MatchStatus
+from backend.models.notification import Notification, NotificationKind
 from backend.models.user import User
 from backend.repositories.friendship import FriendshipRepository
 from backend.schemas.notification import (
@@ -11,11 +12,21 @@ from backend.schemas.notification import (
 )
 from backend.schemas.pagination import PaginatedResponse
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
+
+
+# A challenge is listed only while its lobby still waits: once joined,
+# cancelled or expired it's gone, with nothing to clean up.
+STILL_OPEN = or_(
+    Notification.kind != NotificationKind.MATCH_CHALLENGE,
+    Notification.match_id.in_(
+        select(Match.id).where(Match.status == MatchStatus.WAITING)
+    ),
+)
 
 
 async def count_unread(db: AsyncSession, user_id: bytes) -> int:
@@ -23,7 +34,11 @@ async def count_unread(db: AsyncSession, user_id: bytes) -> int:
         await db.execute(
             select(func.count())
             .select_from(Notification)
-            .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+            .where(
+                Notification.user_id == user_id,
+                Notification.is_read.is_(False),
+                STILL_OPEN,
+            )
         )
     ).scalar_one()
 
@@ -39,14 +54,14 @@ async def list_notifications(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
-    mine = Notification.user_id == current_user.id
+    mine = and_(Notification.user_id == current_user.id, STILL_OPEN)
     total = (
         await db.execute(select(func.count()).select_from(Notification).where(mine))
     ).scalar_one()
     rows = (
         await db.scalars(
             select(Notification)
-            .options(selectinload(Notification.actor))
+            .options(selectinload(Notification.actor), selectinload(Notification.match))
             .where(mine)
             .order_by(Notification.id.desc())
             .offset((page - 1) * size)

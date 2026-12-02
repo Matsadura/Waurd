@@ -64,6 +64,14 @@ class QueueLeaveRequest(BaseModel):
         return check_time_control(time)
 
 
+class MatchmakingOverviewResponse(BaseModel):
+    players_online: int = Field(..., description="Players with the app open")
+    typical_wait_seconds: dict[MatchMode, int | None] = Field(
+        ...,
+        description="Median wait of each mode's recent matches; null before any",
+    )
+
+
 class QueueTicketResponse(BaseModel):
     ticket_id: str
     user_id: str
@@ -105,6 +113,13 @@ class MatchPlayerResponse(BaseModel):
     avatar_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ChallengeRequest(CustomMatchCreateRequest):
+    """A private duel offered to one player: a friend, or someone you've
+    already played. They get a MATCH_CHALLENGE notification with the code."""
+
+    user_id: str = Field(..., description="Who to challenge")
 
 
 class CustomMatchResponse(BaseModel):

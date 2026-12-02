@@ -1,3 +1,4 @@
+import uuid
 from typing import Literal
 
 from backend.api.dependencies.auth import get_current_user
@@ -15,18 +16,20 @@ from backend.repositories.friendship import FriendshipRepository
 from backend.repositories.user import UserRepository
 from backend.schemas.friendship import (
     FriendRequestCreate,
+    FriendListItem,
     FriendRequestUpdate,
     FriendshipResponse,
-    FriendUserResponse,
     PendingRequestResponse,
     RequestAction,
     friend_user_response,
 )
 from backend.schemas.pagination import PaginatedResponse
 from backend.ws.chat_ws import notify_friend_accepted, notify_friend_request, player
+from backend.models.match import Match, MatchStatus
+from backend.ws import match_ws
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/friends", tags=["Friendships & Social"])
@@ -34,7 +37,7 @@ router = APIRouter(prefix="/friends", tags=["Friendships & Social"])
 
 @router.get(
     "",
-    response_model=PaginatedResponse[FriendUserResponse],
+    response_model=PaginatedResponse[FriendListItem],
     status_code=status.HTTP_200_OK,
     summary="List accepted friends",
 )
@@ -51,14 +54,37 @@ async def get_friends(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Friends, online ones first, then by username. ?q= searches usernames
-    across every page; total and pages count only the matches."""
+    across every page; total and pages count only the matches. in_match says
+    who is playing a duel right now."""
     repo = FriendshipRepository(db)
     skip = (page - 1) * size
     friends, total = await repo.get_accepted_friends(
         current_user.id, skip=skip, limit=size, query=q
     )
 
-    items = [friend_user_response(friend) for friend in friends]
+    ids = [friend.id for friend in friends]
+    playing: dict[bytes, str] = {}  # friend id -> their active match id
+    if ids:
+        rows = await db.execute(
+            select(Match.id, Match.player1_id, Match.player2_id).where(
+                Match.status == MatchStatus.ACTIVE,
+                or_(Match.player1_id.in_(ids), Match.player2_id.in_(ids)),
+            )
+        )
+        for match_id, player1, player2 in rows:
+            for player in (player1, player2):
+                playing[player] = str(uuid.UUID(bytes=match_id))
+
+    items = []
+    for friend in friends:
+        live = match_ws.matches.get(playing.get(friend.id, ""))
+        items.append(
+            FriendListItem(
+                **friend_user_response(friend).model_dump(),
+                in_match=friend.id in playing,
+                match_turn=live.turn if live is not None and live.turn > 0 else None,
+            )
+        )
     return PaginatedResponse.create(items=items, total=total, page=page, size=size)
 
 

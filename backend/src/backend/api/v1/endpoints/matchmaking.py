@@ -10,7 +10,11 @@ from backend.core.exceptions import (
     EntityNotFoundException,
     ForbiddenException,
 )
-from backend.core.identifiers import user_id_to_bytes, user_id_to_string
+from backend.core.identifiers import (
+    parse_user_id,
+    user_id_to_bytes,
+    user_id_to_string,
+)
 from backend.core.matchmaking_store import MatchmakingQueueStore
 from backend.db.session import get_db
 from backend.models.user import User
@@ -18,17 +22,22 @@ from backend.game.achievements import ACHIEVEMENTS
 from backend.game.calculations import level_progress, xp_to_next
 from backend.game.models import Glyph
 from backend.game.rules import attack_of
-from backend.models.match import Match
+from backend.models.friendship import FriendshipStatus
+from backend.models.match import Match, MatchMode
+from backend.models.notification import Notification, NotificationKind
+from backend.repositories.friendship import FriendshipRepository
 from backend.models.match_result import MatchResult
 from backend.repositories.match import MatchRepository, MatchStatus
 from backend.repositories.user import UserRepository
 from backend.repositories.user_stats import UserStatsRepository
 from backend.schemas.matchmaking import (
+    ChallengeRequest,
     CustomMatchCreateRequest,
     CustomMatchResponse,
     JoinMatchRequest,
     MatchCastResponse,
     MatchDetailResponse,
+    MatchmakingOverviewResponse,
     MatchPlayerResponse,
     AchievementProgressResponse,
     LevelProgressResponse,
@@ -41,10 +50,11 @@ from backend.schemas.matchmaking import (
     QueueStatusEnum,
     QueueTicketResponse,
 )
+from backend.ws.chat_ws import notify_challenge, player
 from backend.ws.match_ws import resign_live
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/matchmaking", tags=["Matchmaking & Matches"])
@@ -111,6 +121,30 @@ async def leave_queue(
 
 
 @router.get(
+    "/overview",
+    response_model=MatchmakingOverviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Players online and the usual wait in each mode",
+)
+async def get_overview(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+    queue_store: MatchmakingQueueStore = Depends(get_matchmaking_queue),
+):
+    """For the play page: how many players are online and how long a match
+    usually takes to find in each mode."""
+    online = await db.scalar(
+        select(func.count()).select_from(User).where(User.is_online.is_(True))
+    )
+    return MatchmakingOverviewResponse(
+        players_online=online or 0,
+        typical_wait_seconds={
+            mode: await queue_store.typical_wait(mode.value) for mode in MatchMode
+        },
+    )
+
+
+@router.get(
     "/status",
     response_model=QueueTicketResponse,
     status_code=status.HTTP_200_OK,
@@ -151,11 +185,49 @@ async def get_queue_status(
     raise EntityNotFoundException("No active matchmaking ticket or match found.")
 
 
+async def _open_lobby(
+    db: AsyncSession,
+    queue_store: MatchmakingQueueStore,
+    user: User,
+    payload: CustomMatchCreateRequest,
+):  # type: ignore[no-untyped-def]
+    """A WAITING private lobby with a 6-character code, if the user is free."""
+    match_repo = MatchRepository(db)
+    if await queue_store.is_waiting_in_queue(user_id_to_string(user.id)):
+        raise BadRequestException("Please leave the matchmaking queue first.")
+    if await match_repo.get_active_match_for_user(user.id):
+        raise BadRequestException(
+            "Cannot create a match while in an active or pending match"
+        )
+    return await match_repo.create_custom_match(
+        creator_id_bytes=user.id,
+        time_control_seconds=payload.time_control_seconds,
+        mode=payload.mode,
+    )
+
+
+def _lobby_response(match, creator: User) -> CustomMatchResponse:  # type: ignore[no-untyped-def]
+    return CustomMatchResponse(
+        id=user_id_to_string(match.id),
+        invite_code=match.invite_code,
+        status=MatchStatusEnum.WAITING,
+        time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
+        is_private=match.invite_code is not None,
+        creator=MatchPlayerResponse(
+            id=user_id_to_string(creator.id),
+            username=creator.username,
+            avatar_url=creator.avatar_url,
+        ),
+        created_at=match.created_at,
+    )
+
+
 @router.post(
     "/matches/custom",
     response_model=CustomMatchResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a private custom lobby or challenge",
+    summary="Create a private custom lobby",
 )
 async def create_private_match_lobby(
     payload: CustomMatchCreateRequest,
@@ -166,36 +238,78 @@ async def create_private_match_lobby(
     """
     Creates a pending match lobby in WAITING status with a private 6-character join code.
     """
-    match_repo = MatchRepository(db)
+    match = await _open_lobby(db, queue_store, current_user, payload)
+    return _lobby_response(match, current_user)
 
-    if await queue_store.is_waiting_in_queue(user_id_to_string(current_user.id)):
-        raise BadRequestException("Please leave the matchmaking queue first.")
-    active_match = await match_repo.get_active_match_for_user(current_user.id)
-    if active_match:
-        raise BadRequestException(
-            "Cannot create a match while in an active or pending match"
+
+@router.post(
+    "/challenges",
+    response_model=CustomMatchResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Challenge a friend, or a player you've dueled, to a private duel",
+)
+async def challenge_player(
+    payload: ChallengeRequest,
+    background: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+    queue_store: MatchmakingQueueStore = Depends(get_matchmaking_queue),
+):
+    """A private lobby, like /matches/custom, plus a MATCH_CHALLENGE
+    notification to that player with its code; they accept by joining it.
+    Also how a rematch starts. Casual only, like every private duel."""
+    opponent = await UserRepository(db).get_by_id(parse_user_id(payload.user_id))
+    if opponent is None or opponent.id == current_user.id:
+        raise EntityNotFoundException("Player not found")
+    link = await FriendshipRepository(db).get_by_users(current_user.id, opponent.id)
+    if link is not None and link.status == FriendshipStatus.BLOCKED:
+        raise EntityNotFoundException("Player not found")  # as on profiles
+    played = await db.scalar(
+        select(Match.id)
+        .where(
+            Match.status == MatchStatus.FINISHED,
+            or_(
+                and_(
+                    Match.player1_id == current_user.id,
+                    Match.player2_id == opponent.id,
+                ),
+                and_(
+                    Match.player1_id == opponent.id,
+                    Match.player2_id == current_user.id,
+                ),
+            ),
+        )
+        .limit(1)
+    )
+    friends = link is not None and link.status == FriendshipStatus.ACCEPTED
+    if not friends and played is None:
+        raise ForbiddenException(
+            "You can only challenge friends and players you've dueled."
         )
 
-    match = await match_repo.create_custom_match(
-        creator_id_bytes=current_user.id,
-        time_control_seconds=payload.time_control_seconds,
-        mode=payload.mode,
+    match = await _open_lobby(db, queue_store, current_user, payload)
+    note = Notification(
+        user_id=opponent.id,
+        kind=NotificationKind.MATCH_CHALLENGE,
+        actor_id=current_user.id,
+        match_id=match.id,
     )
-
-    return CustomMatchResponse(
-        id=user_id_to_string(match.id),
-        invite_code=match.invite_code,
-        status=MatchStatusEnum.WAITING,
-        time_control_seconds=match.time_control_seconds,
-        mode=match.mode,
-        is_private=match.invite_code is not None,
-        creator=MatchPlayerResponse(
-            id=user_id_to_string(current_user.id),
-            username=current_user.username,
-            avatar_url=getattr(current_user, "avatar_url", None),
-        ),
-        created_at=match.created_at,
+    db.add(note)
+    await db.flush()
+    # runs after the response, so after the commit: the lobby exists
+    background.add_task(
+        notify_challenge,
+        note.id,
+        player(current_user),
+        opponent.id,
+        {
+            "match_id": user_id_to_string(match.id),
+            "invite_code": match.invite_code,
+            "time_control_seconds": match.time_control_seconds,
+            "mode": match.mode.value,
+        },
     )
+    return _lobby_response(match, current_user)
 
 
 @router.post(

@@ -105,6 +105,9 @@ return 1
 """
 
 
+WAITS_KEPT = 20  # recent waits per mode behind the usual wait
+
+
 class MatchmakingQueueStore:
     def __init__(self, redis_client: Redis):
         self.redis = redis_client
@@ -290,6 +293,23 @@ class MatchmakingQueueStore:
                 pipe.delete(user_key)
 
         await pipe.execute()
+
+    def _waits_key(self, mode: str) -> str:
+        return f"matchmaking:waits:{mode}"
+
+    async def record_wait(self, mode: str, seconds: float) -> None:
+        """Remember how long a player of this mode waited for a match: the last
+        WAITS_KEPT waits make the usual wait shown before queueing."""
+        key = self._waits_key(mode)
+        await self.redis.lpush(key, round(max(0.0, seconds)))
+        await self.redis.ltrim(key, 0, WAITS_KEPT - 1)
+
+    async def typical_wait(self, mode: str) -> int | None:
+        """The median of the recent waits in this mode; None before any match."""
+        waits = sorted(
+            int(w) for w in await self.redis.lrange(self._waits_key(mode), 0, -1)
+        )
+        return waits[len(waits) // 2] if waits else None
 
     async def get_user_ticket(self, user_id_str: str) -> dict | None:
         """Fetches the single active queue ticket for a user."""

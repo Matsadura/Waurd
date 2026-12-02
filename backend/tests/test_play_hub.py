@@ -432,3 +432,50 @@ class TestDecliningAChallenge:
     async def test_bad_and_unknown_ids(self, bob_client) -> None:
         assert (await decline(bob_client, "nope")).status_code == 400
         assert (await decline(bob_client, str(uuid.uuid4()))).status_code == 404
+
+
+class TestCastsSavedBeforeGlyphEffects:
+    """Casts saved before glyph effects (PR #36) store {"letter", "damage"}."""
+
+    async def add_old_cast(self, session_maker, match, player, word, damages):  # type: ignore[no-untyped-def]
+        async with session_maker() as db:
+            db.add(
+                MatchCast(
+                    match_id=match.id,
+                    turn_number=1,
+                    player_id=player.id,
+                    word_played=word,
+                    glyphs_payload={
+                        "glyphs": [
+                            {"letter": ch, "damage": d} for ch, d in zip(word, damages)
+                        ]
+                    },
+                )
+            )
+            await db.commit()
+
+    async def test_history_scores_them(
+        self, alice_client, alice, bob, session_maker
+    ) -> None:
+        match = await add_match(session_maker, alice, bob)
+        await self.add_old_cast(session_maker, match, alice, "CAT", [12, 6, 8])
+
+        response = await alice_client.get(f"/users/{uid(alice)}/matches")
+
+        assert response.status_code == 200
+        [item] = response.json()["items"]
+        assert (item["best_word"], item["best_word_score"]) == ("CAT", 26)
+
+    async def test_the_result_scores_them(
+        self, alice_client, alice, bob, session_maker
+    ) -> None:
+        match = await add_match(session_maker, alice, bob, winner_id=alice.id)
+        await self.add_old_cast(session_maker, match, alice, "CAT", [12, 6, 8])
+
+        response = await alice_client.get(
+            f"/matchmaking/matches/{uuid.UUID(bytes=match.id)}/result"
+        )
+
+        assert response.status_code == 200
+        word = response.json()["word_of_the_duel"]
+        assert (word["word"], word["score"]) == ("CAT", 26)

@@ -122,11 +122,11 @@ export const actions: Actions = {
 		const seconds = Number(formData.get('time_control_seconds') ?? 300);
 
 		// private duels never change Elo: with or without perks only
-		const withPerks = formData.get('perks') !== null;
+		const mode = readMode(formData);
 
 		const res = await serverAPIFetch(fetch, 'POST', '/matchmaking/matches/custom', {
 			time_control_seconds: seconds,
-			mode: withPerks ? 'CASUAL' : 'CASUAL_NO_PERKS'
+			mode: mode === 'RANKED' ? 'CASUAL' : mode
 		});
 
 		if (!res.ok) {

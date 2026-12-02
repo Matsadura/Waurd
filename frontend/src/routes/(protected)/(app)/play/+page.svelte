@@ -6,7 +6,6 @@
 	import LoadoutList from '#lib/components/play/LoadoutList.svelte';
 	import PlayerSummary from '#lib/components/play/PlayerSummary.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
 	import Frame from '#lib/components/ui/Frame.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
@@ -40,7 +39,12 @@
 
 	let mode = $state<MatchMode>('RANKED');
 	let seconds = $state(300);
-	let privateWithPerks = $state(true);
+	// private duels are always casual: the only choice is perks or not
+	const privateModes: { value: MatchMode; label: string }[] = [
+		{ value: 'CASUAL', label: 'With perks' },
+		{ value: 'CASUAL_NO_PERKS', label: 'Without perks' }
+	];
+	let privateMode = $state<MatchMode>('CASUAL');
 
 	const about = $derived(modes.find((m) => m.value === mode)?.about ?? '');
 	const clockLabel = $derived(timeControls.find((tc) => tc.seconds === seconds)?.label ?? '');
@@ -185,51 +189,75 @@
 
 				<Divider class="my-8" />
 
-				<h2 class="font-display text-2xl">Play a friend</h2>
-				<div class="mt-4 grid gap-4 sm:grid-cols-2">
-					<Frame variant="double-border">
-						<h3 class="font-display text-xl">Create a private duel</h3>
-						<p class="mt-1 text-ash">
-							Send the code, or press Challenge next to a friend. Uses the {clockLabel} clock, and never
-							changes Elo.
-						</p>
-						<form method="POST" action="?/private" use:enhance={submit('private')} class="mt-4">
-							<input type="hidden" name="time_control_seconds" value={seconds} />
-							<Checkbox name="perks" bind:checked={privateWithPerks}>With perks</Checkbox>
-							<Button
-								type="submit"
-								variant="primary"
-								outline
-								loading={pending === 'private'}
-								disabled={pending !== null}
-								class="mt-4"
-							>
-								Create a code
-							</Button>
-						</form>
-					</Frame>
+				<section aria-labelledby="private-duel">
+					<h2 id="private-duel" class="font-display text-2xl">Private duel</h2>
+					<p class="mt-1 text-ash">
+						Challenge a friend from your list, or share a code with anyone. Uses the {clockLabel} clock,
+						and never changes Elo.
+					</p>
 
-					<Frame variant="double-border">
-						<h3 class="font-display text-xl">Join with a code</h3>
-						<form method="POST" action="?/join" use:enhance={submit('join')} class="mt-3">
-							<label for="invite-code" class="sr-only">Invite code</label>
-							<div class="flex gap-2">
-								<input
-									id="invite-code"
-									type="text"
-									name="invite_code"
-									placeholder="TCA999"
-									maxlength="6"
-									required
-									class="field min-w-0 flex-1 font-mono tracking-widest uppercase placeholder:tracking-normal"
-								/>
-								<Button type="submit" loading={pending === 'join'} disabled={pending !== null}>
-									Join
+					<!-- one choice for every private duel: the code below and the Challenge buttons -->
+					<fieldset class="mt-4">
+						<legend class="sr-only">Perks in private duels</legend>
+						<div class="grid grid-cols-2 gap-3 sm:max-w-sm">
+							{#each privateModes as option (option.value)}
+								<label
+									class="cursor-pointer border border-secondary px-2 py-1.5 text-center whitespace-nowrap text-ash transition-colors hover:text-bone has-checked:border-primary-light has-checked:bg-primary/25 has-checked:text-bone has-focus-visible:outline-2 has-focus-visible:outline-bone"
+								>
+									<input
+										type="radio"
+										name="private-choice"
+										value={option.value}
+										bind:group={privateMode}
+										class="sr-only"
+									/>
+									{option.label}
+								</label>
+							{/each}
+						</div>
+					</fieldset>
+
+					<div class="mt-4 grid gap-4 sm:grid-cols-2">
+						<Frame variant="double-border">
+							<h3 class="font-display text-xl">Share a code</h3>
+							<p class="mt-1 text-ash">For someone not on your list, or offline right now.</p>
+							<form method="POST" action="?/private" use:enhance={submit('private')} class="mt-4">
+								<input type="hidden" name="time_control_seconds" value={seconds} />
+								<input type="hidden" name="mode" value={privateMode} />
+								<Button
+									type="submit"
+									variant="primary"
+									outline
+									loading={pending === 'private'}
+									disabled={pending !== null}
+								>
+									Create a code
 								</Button>
-							</div>
-						</form>
-					</Frame>
-				</div>
+							</form>
+						</Frame>
+
+						<Frame variant="double-border">
+							<h3 class="font-display text-xl">Join with a code</h3>
+							<form method="POST" action="?/join" use:enhance={submit('join')} class="mt-3">
+								<label for="invite-code" class="sr-only">Invite code</label>
+								<div class="flex gap-2">
+									<input
+										id="invite-code"
+										type="text"
+										name="invite_code"
+										placeholder="TCA999"
+										maxlength="6"
+										required
+										class="field min-w-0 flex-1 font-mono tracking-widest uppercase placeholder:tracking-normal"
+									/>
+									<Button type="submit" loading={pending === 'join'} disabled={pending !== null}>
+										Join
+									</Button>
+								</div>
+							</form>
+						</Frame>
+					</div>
+				</section>
 
 				<LastDuels duels={data.lastDuels} {pending} {submit} />
 			</section>
@@ -246,7 +274,8 @@
 					friends={data.friends}
 					requests={data.requests}
 					{seconds}
-					withPerks={privateWithPerks}
+					{clockLabel}
+					{privateMode}
 					{pending}
 					{submit}
 				/>

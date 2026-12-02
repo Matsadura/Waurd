@@ -6,19 +6,21 @@
 	import Presence from '#lib/components/ui/Presence.svelte';
 	import Row from '#lib/components/ui/Row.svelte';
 	import type { FriendRequestItem, PlayFriend } from '#lib/types/play.ts';
+	import type { MatchMode } from '#lib/utils/matchmaking.ts';
 
-	// Challenge uses the clock picked on the page and its "With perks" box.
+	// Challenge uses the clock and the private-duel perks choice picked on the page.
 	// The forms post to the play page's challenge and acceptRequest actions.
 	type Props = {
 		friends: PlayFriend[] | null; // null when the list could not be loaded
 		requests: { total: number; items: FriendRequestItem[] } | null;
 		seconds: number;
-		withPerks: boolean;
+		clockLabel: string; // like "5 min"
+		privateMode: MatchMode; // CASUAL or CASUAL_NO_PERKS
 		pending: string | null;
 		submit: (key: string) => SubmitFunction;
 	};
 
-	let { friends, requests, seconds, withPerks, pending, submit }: Props = $props();
+	let { friends, requests, seconds, clockLabel, privateMode, pending, submit }: Props = $props();
 
 	const onlineCount = $derived((friends ?? []).filter((friend) => friend.online).length);
 </script>
@@ -26,6 +28,13 @@
 <h2 id="friends" class="font-display text-2xl">
 	Friends <span class="text-lg text-ash">({onlineCount} online)</span>
 </h2>
+{#if onlineCount > 0}
+	<p class="text-ash italic">
+		Challenges use the {clockLabel} clock, {privateMode === 'CASUAL_NO_PERKS'
+			? 'without perks'
+			: 'with perks'}.
+	</p>
+{/if}
 
 {#if friends === null}
 	<p class="mt-3 text-ash italic">Your friends could not be loaded.</p>
@@ -52,7 +61,7 @@
 						<form method="POST" action="?/challenge" use:enhance={submit(`challenge-${friend.id}`)}>
 							<input type="hidden" name="user_id" value={friend.id} />
 							<input type="hidden" name="time_control_seconds" value={seconds} />
-							<input type="hidden" name="mode" value={withPerks ? 'CASUAL' : 'CASUAL_NO_PERKS'} />
+							<input type="hidden" name="mode" value={privateMode} />
 							<Button
 								type="submit"
 								size="sm"

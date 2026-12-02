@@ -13,6 +13,7 @@ export type MatchResponse = {
 	player2_elo_before: number | null;
 	player2_elo_after: number | null;
 	time_control_seconds: number;
+	mode?: 'RANKED' | 'CASUAL' | 'CASUAL_NO_PERKS';
 	total_turns: number | null;
 	ended_at: string | null;
 };
@@ -36,6 +37,7 @@ export function toProfileMatch(match: MatchResponse, userId: string): Match {
 		result: match.winner_id === null ? 'draw' : match.winner_id === userId ? 'win' : 'loss',
 		eloChange: before === null || after === null ? null : after - before,
 		mode: seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`,
+		matchMode: match.mode,
 		turns: match.total_turns,
 		date: match.ended_at ? formatDate(match.ended_at) : 'Date unavailable'
 	};

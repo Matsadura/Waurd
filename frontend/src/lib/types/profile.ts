@@ -11,6 +11,7 @@ export type Match = {
 	result: MatchResult;
 	eloChange: number | null;
 	mode: string;
+	matchMode?: 'RANKED' | 'CASUAL' | 'CASUAL_NO_PERKS'; // missing before match modes existed
 	turns: number | null;
 	date: string;
 };

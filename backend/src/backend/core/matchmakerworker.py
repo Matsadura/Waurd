@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.core.matchmaking_store import MatchmakingQueueStore
 from backend.game.balance import MAX_ALLOWED_ELO_DIFF, TIME_CONTROLS
+from backend.models.match import MatchMode
 from backend.repositories.match import MatchRepository
 
 logger = logging.getLogger(__name__)
@@ -22,8 +23,12 @@ class MatchmakerWorker:
         self.session_factory = session_factory
         self.time_controls = time_controls or list(TIME_CONTROLS)
 
-    async def process_queue_for_time_control(self, time_control: int) -> None:
-        queue_key = self.queue_store._queue_key(time_control)
+    async def process_queue_for_time_control(
+        self, time_control: int, mode: str = MatchMode.RANKED.value
+    ) -> None:
+        """Pair the players waiting in one mode's queue for one time control."""
+        queue = self.queue_store.queue_name(mode, time_control)
+        queue_key = self.queue_store._queue_key(queue)
         raw_user_ids = await self.queue_store.redis.lrange(queue_key, 0, 99)
 
         if not raw_user_ids:
@@ -42,16 +47,15 @@ class MatchmakerWorker:
             seen.add(uid_str)
             ticket = await self.queue_store.get_user_ticket(uid_str)
 
-            if (
-                ticket
-                and ticket.get("status") == "QUEUED"
-                and ticket.get("time_control_seconds") == time_control
-            ):
+            in_queue = (
+                ticket is not None and self.queue_store.ticket_queue(ticket) == queue
+            )
+            if in_queue and ticket.get("status") == "QUEUED":
                 candidates.append(ticket)
-            elif not ticket or ticket.get("time_control_seconds") != time_control:
+            elif not in_queue:
                 dead_uids.append(uid_str)
 
-        # Evict expired tickets or users who switched to another time-control queue
+        # Evict expired tickets or users who switched to another queue
         for dead_uid in dead_uids:
             await self.queue_store.redis.lrem(queue_key, 0, dead_uid)
 
@@ -68,8 +72,10 @@ class MatchmakerWorker:
             player_a = candidates[index]
             player_b = candidates[index + 1]
 
+            # casual pairs anyone: no rating is at stake
             if (
-                abs(player_a.get("elo", 1000) - player_b.get("elo", 1000))
+                mode == MatchMode.RANKED.value
+                and abs(player_a.get("elo", 1000) - player_b.get("elo", 1000))
                 > MAX_ALLOWED_ELO_DIFF
             ):
                 index += 1
@@ -81,7 +87,7 @@ class MatchmakerWorker:
             p2_id = player_b["user_id"]
 
             # 1. Atomically lock both candidates in Redis for 10s
-            claimed = await self.queue_store.claim_pair(p1_id, p2_id, time_control)
+            claimed = await self.queue_store.claim_pair(p1_id, p2_id, queue)
             if not claimed:
                 continue
 
@@ -94,11 +100,12 @@ class MatchmakerWorker:
                         player1_id_str=p1_id,
                         player2_id_str=p2_id,
                         time_control_seconds=time_control,
+                        mode=MatchMode(mode),
                     )
                     await db.commit()
 
                 await self.queue_store.finalize_matched_pair(
-                    p1_id, p2_id, time_control, match_id=match_id
+                    p1_id, p2_id, queue, match_id=match_id
                 )
             except Exception as e:
                 logger.error(
@@ -111,8 +118,11 @@ class MatchmakerWorker:
         """Runs continuous queue sweeps every second."""
         while True:
             try:
-                for time_control in self.time_controls:
-                    await self.process_queue_for_time_control(time_control)
+                for mode in MatchMode:
+                    for time_control in self.time_controls:
+                        await self.process_queue_for_time_control(
+                            time_control, mode.value
+                        )
             except asyncio.CancelledError:
                 break
             except Exception as e:

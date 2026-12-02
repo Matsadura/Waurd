@@ -28,6 +28,7 @@ class MatchResponse(BaseModel):
         ..., description="Time control for the match in seconds"
     )
     status: str = Field(..., description="Current status of the match")
+    mode: str = Field(..., description="RANKED, CASUAL or CASUAL_NO_PERKS")
     end_reason: str | None = Field(
         None, description="Reason for match ending (if applicable)"
     )

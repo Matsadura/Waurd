@@ -59,6 +59,33 @@ LETTERS = {
     "V": ("skill", "vulnerable", 2, 1),
 }
 
+# The early version's deck, for casual without perks: every glyph deals
+# damage. letter: (damage, copies in each deck). 40 glyphs per deck.
+NO_PERKS_LETTERS = {
+    "A": (6, 4),
+    "E": (6, 4),
+    "I": (6, 3),
+    "O": (6, 3),
+    "U": (6, 1),
+    "N": (8, 2),
+    "R": (8, 2),
+    "S": (8, 3),
+    "T": (8, 3),
+    "L": (8, 2),
+    "D": (10, 2),
+    "C": (12, 1),
+    "M": (12, 1),
+    "P": (12, 1),
+    "H": (12, 1),
+    "G": (14, 1),
+    "B": (20, 1),
+    "F": (16, 1),
+    "K": (18, 1),
+    "W": (18, 1),
+    "Y": (14, 1),
+    "V": (20, 1),
+}
+
 # Perks ------------------------------------------------------------------------
 
 DRAFT_SIZE = 3  # perks offered after each cast

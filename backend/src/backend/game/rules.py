@@ -122,8 +122,8 @@ def cast_word(
         match.end_reason = "HEALTH_DEPLETED"
         win(match, f"{match.names[1 - player_index]} has no HP left")
         return
-    # an offer not picked from by now is replaced
-    caster.draft = perks.offer(match)
+    if match.perks:  # an offer not picked from by now is replaced
+        caster.draft = perks.offer(match)
     end_turn(match, player_index)
 
 
@@ -132,17 +132,24 @@ def _check_running(match: Match) -> None:
         raise ValueError("Match is already over.")
 
 
+def _check_perks(match: Match) -> None:
+    if not match.perks:
+        raise ValueError("This match is played without perks.")
+
+
 # The draft is the caster's, not the turn's: pick or reroll any time, even
 # during the opponent's turn, until your next cast replaces it.
 def reroll_perks(match: Match, player_index: int) -> None:
     """Swap the offered perks for new ones; a few rerolls per match."""
     _check_running(match)
+    _check_perks(match)
     perks.reroll(match, player_index)
 
 
 def select_perks(match: Match, player_index: int, perk_ids: list[str]) -> None:
     """Take one offered perk (or none, to skip)."""
     _check_running(match)
+    _check_perks(match)
     perks.take(match, player_index, perk_ids)
 
 
@@ -150,6 +157,7 @@ def apply_perk(
     match: Match, player_index: int, instance_id: int, position: int
 ) -> None:
     """Use one of your perks on a glyph in your hand, before casting."""
+    _check_perks(match)
     perks.apply(match, player_index, instance_id, position)
 
 

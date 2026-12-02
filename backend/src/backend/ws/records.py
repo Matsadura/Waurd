@@ -16,7 +16,7 @@ from backend.game.perks.effects import KIND
 from backend.game.rules import attack_of
 from backend.models.match import Match as MatchRecord
 from backend.models.achievements import Achievement
-from backend.models.match import MatchCast, MatchStatus
+from backend.models.match import MatchCast, MatchMode, MatchStatus
 from backend.models.match_result import MatchResult
 from backend.models.perk import ModificationType, Perk, Rarity, TargetGlyphType
 from backend.models.user_achievements import UserAchievement
@@ -73,8 +73,9 @@ async def final_result(match_id: str, user_id: str) -> dict | None:
 async def update_stats(
     db: AsyncSession, record: MatchRecord, match: Match
 ) -> tuple[int, int]:
-    """Wins, losses, streaks, damage, best word and heal, Elo and XP for both
-    players, plus the Elo history. Returns each player's XP before the match."""
+    """Wins, losses, streaks, damage, best word and heal, and XP for both
+    players; Elo and its history only in a ranked match. Returns each player's
+    XP before the match."""
     stats = UserStatsRepository(db)
     p1 = await stats.get_by_id(record.player1_id)
     p2 = await stats.get_by_id(record.player2_id)
@@ -84,8 +85,10 @@ async def update_stats(
     user2 = await user_repo.get_by_id(record.player2_id)
 
     xp_before = (user1.xp, user2.xp)
-    record.player1_elo_before = p1.rating_elo
-    record.player2_elo_before = p2.rating_elo
+    ranked = record.mode == MatchMode.RANKED
+    if ranked:
+        record.player1_elo_before = p1.rating_elo
+        record.player2_elo_before = p2.rating_elo
 
     winner, loser = (p1, p2) if record.winner_id == record.player1_id else (p2, p1)
     winner.win_streak += 1
@@ -93,13 +96,15 @@ async def update_stats(
     loser.win_streak = 0
 
     if record.winner_id == record.player1_id:
-        p1.rating_elo, p2.rating_elo = new_elo_ratings(p1.rating_elo, p2.rating_elo)
+        if ranked:
+            p1.rating_elo, p2.rating_elo = new_elo_ratings(p1.rating_elo, p2.rating_elo)
         p1.wins += 1
         p2.losses += 1
         add_xp(user1, XP_PER_WIN)
         add_xp(user2, XP_PER_LOSS)
     else:
-        p2.rating_elo, p1.rating_elo = new_elo_ratings(p2.rating_elo, p1.rating_elo)
+        if ranked:
+            p2.rating_elo, p1.rating_elo = new_elo_ratings(p2.rating_elo, p1.rating_elo)
         p2.wins += 1
         p1.losses += 1
         add_xp(user2, XP_PER_WIN)
@@ -120,28 +125,32 @@ async def update_stats(
             player.highest_word_score = score
             player.highest_scoring_word = cast.word
 
-    record.player1_elo_after = p1.rating_elo
-    record.player2_elo_after = p2.rating_elo
+    if ranked:
+        record.player1_elo_after = p1.rating_elo
+        record.player2_elo_after = p2.rating_elo
     return xp_before
 
 
 async def match_setup(
     match_id: str,
-) -> tuple[int, tuple[str, str], tuple[list[str], list[str]]]:
+) -> tuple[int, tuple[str, str], tuple[list[str], list[str]] | None]:
     """Seconds on each player's clock, the players' names for the log, and the
-    perks each has equipped (they start the match in hand)."""
+    perks each has equipped (they start the match in hand), or None when the
+    match is played without perks."""
     async with async_session_maker() as db:
         record = await MatchRepository(db).get_match_by_id(uuid.UUID(match_id).bytes)
         users = UserRepository(db)
         player1 = await users.get_by_id(record.player1_id)
         player2 = await users.get_by_id(record.player2_id)
+        names = (player1.username, player2.username)
+        if record.mode == MatchMode.CASUAL_NO_PERKS:
+            return record.time_control_seconds, names, None
         loadouts = []
         for player_id in (record.player1_id, record.player2_id):
             equipped = await db.scalars(
                 select(UserLoadout.perk_id).where(UserLoadout.user_id == player_id)
             )
             loadouts.append([p for p in equipped if p in CATALOG])
-    names = (player1.username, player2.username)
     return record.time_control_seconds, names, (loadouts[0], loadouts[1])
 
 

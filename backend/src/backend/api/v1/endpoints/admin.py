@@ -430,6 +430,7 @@ def _match_response(match: Match) -> AdminMatchResponse:
         player2_id=match.player2_id and user_id_to_string(match.player2_id),
         player2_username=match.player2.username if match.player2 else None,
         time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
         created_at=match.created_at,
         started_at=match.started_at,
         live=live is not None,

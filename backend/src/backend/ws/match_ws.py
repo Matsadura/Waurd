@@ -220,6 +220,7 @@ def view(match: Match, me: int) -> dict:
         "winner": match.winner,
         "you_won": None if match.winner is None else match.winner == me,
         "end_reason": match.end_reason,
+        "perks": match.perks,  # false in casual without perks: hide the perk UI
         "you": {
             "hp": player.hp,
             "hand": [
@@ -355,7 +356,10 @@ async def play(ws: WebSocket, match_id: str) -> None:
     await ws.accept()
     if match_id not in matches:
         matches[match_id] = new_match(
-            seed=None, time_control_seconds=seconds, loadouts=loadouts
+            seed=None,
+            time_control_seconds=seconds,
+            loadouts=loadouts or ([], []),
+            perks=loadouts is not None,
         )
         matches[match_id].names = names
     sockets.setdefault(match_id, {})[me] = ws

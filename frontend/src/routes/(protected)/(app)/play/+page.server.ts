@@ -1,7 +1,21 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { errorMessage, serverAPIFetch } from '#lib/server/api.ts';
 import { avatarSrc } from '#lib/server/format.ts';
-import { toFriend, type FriendResponse } from '#lib/server/profile-friends.ts';
+import {
+	toChallenges,
+	toDeclined,
+	toFriendRequest,
+	toLoadout,
+	toOverview,
+	toPlayFriend,
+	toPlayStats,
+	type FriendListResponse,
+	type LoadoutResponse,
+	type NotificationResponse,
+	type OverviewResponse,
+	type PendingRequestResponse,
+	type StatsResponse
+} from '#lib/server/play.ts';
 import { toProfileMatch, type MatchResponse } from '#lib/server/profile-matches.ts';
 import {
 	MATCH_MODES,
@@ -12,40 +26,6 @@ import {
 	type MatchStatus
 } from '#lib/utils/matchmaking.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-type StatsResponse = {
-	matches_played: number;
-	wins: number;
-	rating_elo: number;
-	win_streak: number;
-};
-
-type LoadoutResponse = {
-	max_slots: number;
-	equipped_perks: { id: string; name: string; description: string; rarity: string }[];
-};
-
-type PendingRequestResponse = FriendResponse & { request_id: number };
-
-type FriendListResponse = FriendResponse & { in_match?: boolean; match_turn?: number | null };
-
-type OverviewResponse = {
-	players_online: number;
-	typical_wait_seconds: Record<MatchMode, number | null>;
-};
-
-type NotificationResponse = {
-	id: number;
-	kind: 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'MATCH_CHALLENGE' | 'CHALLENGE_DECLINED';
-	user: FriendResponse;
-	is_read: boolean;
-	challenge: {
-		match_id: string;
-		invite_code: string;
-		time_control_seconds: number;
-		mode: MatchMode;
-	} | null;
-};
 
 function readMode(formData: FormData): MatchMode {
 	const mode = String(formData.get('mode') ?? '') as MatchMode;
@@ -62,10 +42,15 @@ async function readJson<T>(res: Response): Promise<T | null> {
 }
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
-	const me = locals.user!;
+	if (!locals.user) {
+		redirect(303, '/login');
+	}
 
-	const [statsRes, loadoutRes, friendsRes, requestsRes, matchesRes, overviewRes, notificationsRes] =
-		await Promise.all([
+	const me = locals.user;
+	let responses: Response[];
+
+	try {
+		responses = await Promise.all([
 			serverAPIFetch(fetch, 'GET', `/users/${me.id}/stats`),
 			serverAPIFetch(fetch, 'GET', '/users/me/loadout'),
 			serverAPIFetch(fetch, 'GET', '/friends?page=1&size=5'),
@@ -74,6 +59,12 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 			serverAPIFetch(fetch, 'GET', '/matchmaking/overview'),
 			serverAPIFetch(fetch, 'GET', '/notifications?page=1&size=20')
 		]);
+	} catch {
+		error(502, 'Cannot connect to the backend.');
+	}
+
+	const [statsRes, loadoutRes, friendsRes, requestsRes, matchesRes, overviewRes, notificationsRes] =
+		responses;
 
 	const stats = await readJson<StatsResponse>(statsRes);
 	const loadout = await readJson<LoadoutResponse>(loadoutRes);
@@ -91,80 +82,18 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 			xpIntoLevel: me.xp_into_level,
 			xpForNextLevel: me.xp_for_next_level
 		},
-		stats:
-			stats === null
-				? null
-				: {
-						elo: stats.rating_elo,
-						streak: stats.win_streak,
-						winRate:
-							stats.matches_played > 0
-								? Math.round((stats.wins / stats.matches_played) * 100)
-								: null
-					},
-		loadout:
-			loadout === null
-				? null
-				: {
-						slots: loadout.max_slots,
-						perks: loadout.equipped_perks.map((perk) => ({
-							id: perk.id,
-							name: perk.name,
-							description: perk.description,
-							rarity: perk.rarity.toLowerCase()
-						}))
-					},
+		stats: stats === null ? null : toPlayStats(stats),
+		loadout: loadout === null ? null : toLoadout(loadout),
 		// online friends come first in /friends
-		friends:
-			friends === null
-				? null
-				: friends.items.map((friend) => ({
-						...toFriend(friend),
-						inMatch: friend.in_match ?? false,
-						matchTurn: friend.match_turn ?? null
-					})),
+		friends: friends === null ? null : friends.items.map(toPlayFriend),
 		requests:
 			requests === null
 				? null
-				: {
-						total: requests.total,
-						items: requests.items.map((item) => ({
-							...toFriend(item),
-							requestId: item.request_id
-						}))
-					},
-		lastDuels:
-			matches === null
-				? null
-				: matches.items.map((m) => ({
-						...toProfileMatch(m, me.id),
-						seconds: m.time_control_seconds,
-						bestWord: m.best_word ?? null,
-						bestWordScore: m.best_word_score ?? null
-					})),
-		overview,
-		// challenges still waiting for you; the lobby is joined with its code
-		challenges:
-			notifications === null
-				? []
-				: notifications.items
-						.filter((n) => n.kind === 'MATCH_CHALLENGE' && !n.is_read && n.challenge !== null)
-						.map((n) => ({
-							notificationId: n.id,
-							from: n.user.username,
-							fromId: n.user.id,
-							matchId: n.challenge!.match_id,
-							inviteCode: n.challenge!.invite_code,
-							seconds: n.challenge!.time_control_seconds,
-							mode: n.challenge!.mode
-						})),
-		// your challenges that were turned down, until you dismiss them
-		declined:
-			notifications === null
-				? []
-				: notifications.items
-						.filter((n) => n.kind === 'CHALLENGE_DECLINED' && !n.is_read)
-						.map((n) => ({ notificationId: n.id, by: n.user.username }))
+				: { total: requests.total, items: requests.items.map(toFriendRequest) },
+		lastDuels: matches === null ? null : matches.items.map((match) => toProfileMatch(match, me.id)),
+		overview: overview === null ? null : toOverview(overview),
+		challenges: notifications === null ? [] : toChallenges(notifications.items),
+		declined: notifications === null ? [] : toDeclined(notifications.items)
 	};
 };
 

@@ -40,6 +40,9 @@ export function toProfileMatch(match: MatchResponse, userId: string): Match {
 		eloChange: before === null || after === null ? null : after - before,
 		mode: seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`,
 		matchMode: match.mode,
+		seconds,
+		bestWord: match.best_word ?? null,
+		bestWordScore: match.best_word_score ?? null,
 		turns: match.total_turns,
 		date: match.ended_at ? formatDate(match.ended_at) : 'Date unavailable'
 	};

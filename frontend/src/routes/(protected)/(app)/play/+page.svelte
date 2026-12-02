@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import Avatar from '#lib/components/ui/Avatar.svelte';
+	import ChallengeList from '#lib/components/play/ChallengeList.svelte';
+	import FriendsPanel from '#lib/components/play/FriendsPanel.svelte';
+	import LastDuels from '#lib/components/play/LastDuels.svelte';
+	import LoadoutList from '#lib/components/play/LoadoutList.svelte';
+	import PlayerSummary from '#lib/components/play/PlayerSummary.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
 	import Frame from '#lib/components/ui/Frame.svelte';
-	import Meter from '#lib/components/ui/Meter.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
-	import Presence from '#lib/components/ui/Presence.svelte';
-	import Row from '#lib/components/ui/Row.svelte';
 	import type { MatchMode } from '#lib/utils/matchmaking.ts';
 	import { fade } from 'svelte/transition';
 
@@ -31,34 +32,18 @@
 		{ seconds: 600, label: '10 min', pace: 'Relaxed' }
 	];
 
-	let mode = $state<MatchMode>('RANKED');
-	let seconds = $state(300);
-	let privateWithPerks = $state(true);
-
-	const about = $derived(modes.find((m) => m.value === mode)?.about ?? '');
-	const clockLabel = $derived(timeControls.find((tc) => tc.seconds === seconds)?.label ?? '');
-	const onlineFriends = $derived((data.friends ?? []).filter((friend) => friend.online).length);
-
 	const modeLabel: Record<MatchMode, string> = {
 		RANKED: 'Ranked',
 		CASUAL: 'Casual',
 		CASUAL_NO_PERKS: 'No-perks'
 	};
 
-	// A name for the player's standing, from their level
-	function levelTitle(level: number): string {
-		let title = 'Apprentice';
-		if (level >= 30) {
-			title = 'Grand Scribe';
-		} else if (level >= 20) {
-			title = 'Loremaster';
-		} else if (level >= 10) {
-			title = 'Wordsmith';
-		} else if (level >= 5) {
-			title = 'Scribe';
-		}
-		return title;
-	}
+	let mode = $state<MatchMode>('RANKED');
+	let seconds = $state(300);
+	let privateWithPerks = $state(true);
+
+	const about = $derived(modes.find((m) => m.value === mode)?.about ?? '');
+	const clockLabel = $derived(timeControls.find((tc) => tc.seconds === seconds)?.label ?? '');
 
 	// "Casual duels usually start in about 20 seconds", or nothing before any match
 	function waitText(wait: number | null | undefined): string {
@@ -72,15 +57,6 @@
 		}
 		return text;
 	}
-
-	const clockName = (secs: number) => `${Math.round(secs / 60)} min`;
-
-	const rarityColor: Record<string, string> = {
-		common: 'text-ash',
-		uncommon: 'text-success-light',
-		rare: 'text-info-light',
-		legendary: 'text-warning-light'
-	};
 
 	function submit(key: string): SubmitFunction {
 		return () => {
@@ -200,9 +176,9 @@
 				</form>
 				{#if data.overview !== null}
 					<p class="mt-2 text-center text-ash">
-						{data.overview.players_online}
-						{data.overview.players_online === 1 ? 'player' : 'players'} online.{waitText(
-							data.overview.typical_wait_seconds[mode]
+						{data.overview.playersOnline}
+						{data.overview.playersOnline === 1 ? 'player' : 'players'} online.{waitText(
+							data.overview.typicalWaitSeconds[mode]
 						)}
 					</p>
 				{/if}
@@ -255,315 +231,25 @@
 					</Frame>
 				</div>
 
-				<section aria-labelledby="last-duels" class="mt-10">
-					<h2 id="last-duels" class="font-display text-2xl">Last duels</h2>
-					{#if data.lastDuels === null}
-						<p class="mt-3 text-ash italic">Your last duels could not be loaded.</p>
-					{:else if data.lastDuels.length === 0}
-						<p class="mt-3 text-ash italic">No duels yet. Your first one shows up here.</p>
-					{:else}
-						<ul class="mt-2 divide-y divide-bronze/20">
-							{#each data.lastDuels as duel (duel.id)}
-								<li>
-									<Row
-										titleHref="/battle/{duel.id}"
-										title={duel.opponent}
-										subtitle="{duel.mode} clock, {duel.turns ?? 0} turns{duel.matchMode ===
-										'CASUAL_NO_PERKS'
-											? ', no perks'
-											: ''}{duel.bestWord
-											? `, best word ${duel.bestWord} for ${duel.bestWordScore}`
-											: ''}"
-									>
-										<!-- stacked on phones so the duel's details keep their width -->
-										<div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center">
-											<span class="whitespace-nowrap">
-												<span
-													class={duel.result === 'win' ? 'text-success-light' : 'text-danger-light'}
-												>
-													{duel.result === 'win' ? 'Victory' : 'Defeat'}
-												</span>
-												{#if duel.eloChange !== null}
-													<span class="ml-2 text-ash tabular-nums">
-														{duel.eloChange >= 0 ? `+${duel.eloChange}` : duel.eloChange}
-													</span>
-												{:else if duel.matchMode !== undefined && duel.matchMode !== 'RANKED'}
-													<span class="ml-2 text-ash">Casual</span>
-												{/if}
-											</span>
-											{#if duel.opponentId !== null}
-												<form
-													method="POST"
-													action="?/challenge"
-													use:enhance={submit(`rematch-${duel.id}`)}
-													class="sm:ml-3"
-												>
-													<input type="hidden" name="user_id" value={duel.opponentId} />
-													<input type="hidden" name="time_control_seconds" value={duel.seconds} />
-													<input type="hidden" name="mode" value={duel.matchMode ?? 'CASUAL'} />
-													<Button
-														type="submit"
-														size="sm"
-														variant="secondary"
-														outline
-														loading={pending === `rematch-${duel.id}`}
-														disabled={pending !== null}
-													>
-														Rematch
-													</Button>
-												</form>
-											{/if}
-										</div>
-									</Row>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
+				<LastDuels duels={data.lastDuels} {pending} {submit} />
 			</section>
 
 			<aside aria-labelledby="you" class="lg:order-1">
-				<div class="flex items-center gap-4">
-					<Avatar name={data.me.username} src={data.me.avatarUrl} class="size-16 text-3xl" />
-					<div>
-						<h2 id="you" class="font-display text-2xl">{data.me.username}</h2>
-						<p class="text-ash">Level {data.me.level}, {levelTitle(data.me.level)}</p>
-					</div>
-				</div>
-
-				<div class="mt-4 flex justify-between text-sm text-ash">
-					<span>Experience</span>
-					<span class="tabular-nums">{data.me.xpIntoLevel} / {data.me.xpForNextLevel}</span>
-				</div>
-				<Meter
-					value={data.me.xpIntoLevel}
-					max={data.me.xpForNextLevel}
-					label="Experience"
-					class="mt-1"
-				/>
-
-				{#if data.stats !== null}
-					<dl class="mt-5 grid grid-cols-3 gap-2 text-center">
-						<Frame variant="double-border" class="px-1 py-2">
-							<dd class="font-display text-2xl tabular-nums">{data.stats.elo}</dd>
-							<dt class="text-sm text-ash">Elo</dt>
-						</Frame>
-						<Frame variant="double-border" class="px-1 py-2">
-							<dd class="font-display text-2xl tabular-nums">{data.stats.streak}</dd>
-							<dt class="text-sm text-ash">Streak</dt>
-						</Frame>
-						<Frame variant="double-border" class="px-1 py-2">
-							<dd class="font-display text-2xl tabular-nums">
-								{data.stats.winRate === null ? '-' : `${data.stats.winRate}%`}
-							</dd>
-							<dt class="text-sm text-ash">Wins</dt>
-						</Frame>
-					</dl>
-				{/if}
-
+				<PlayerSummary {...data.me} stats={data.stats} />
 				<Divider class="my-6" />
-
-				<div class="flex items-baseline justify-between">
-					<h2 class="font-display text-2xl">Loadout</h2>
-					<a
-						href="/profile/perks"
-						class="text-bronze underline-offset-4 hover:text-bone hover:underline">Change</a
-					>
-				</div>
-				{#if mode === 'CASUAL_NO_PERKS'}
-					<p class="text-ash italic">Not used in duels without perks.</p>
-				{:else}
-					<p class="text-ash italic">In your hand at the start of every duel.</p>
-				{/if}
-
-				{#if data.loadout === null}
-					<p class="mt-3 text-ash italic">Your loadout could not be loaded.</p>
-				{:else}
-					<ul
-						class={[
-							'mt-3 space-y-2 transition-opacity',
-							mode === 'CASUAL_NO_PERKS' && 'opacity-40'
-						]}
-					>
-						{#each data.loadout.perks as perk (perk.id)}
-							<li>
-								<Frame variant="double-border" class="px-3 py-2">
-									<p class="font-display text-lg">{perk.name}</p>
-									<p class={['text-sm', rarityColor[perk.rarity]]}>{perk.rarity}</p>
-								</Frame>
-							</li>
-						{/each}
-						{#each { length: Math.max(0, data.loadout.slots - data.loadout.perks.length) } as _, i (i)}
-							<li class="border border-dashed border-bronze/40 px-3 py-3 text-ash italic">
-								Empty slot
-							</li>
-						{/each}
-					</ul>
-				{/if}
+				<LoadoutList loadout={data.loadout} unused={mode === 'CASUAL_NO_PERKS'} />
 			</aside>
 
 			<aside aria-labelledby="friends" class="lg:order-3">
-				{#if data.challenges.length > 0}
-					<Frame variant="double-border" class="mb-8">
-						<h2 class="font-display text-xl">
-							{data.challenges.length === 1 ? 'A challenge' : 'Challenges'} for you
-						</h2>
-						<ul class="mt-2 space-y-4">
-							{#each data.challenges as challenge (challenge.notificationId)}
-								<li>
-									<p>
-										<a href="/players/{challenge.fromId}" class="hover:text-accent"
-											>{challenge.from}</a
-										>
-										<span class="text-ash">
-											wants a {clockName(challenge.seconds)} duel{challenge.mode ===
-											'CASUAL_NO_PERKS'
-												? ' without perks'
-												: ''}.
-										</span>
-									</p>
-									<div class="mt-2 flex gap-2">
-										<form
-											method="POST"
-											action="?/join"
-											use:enhance={submit(`accept-${challenge.notificationId}`)}
-										>
-											<input type="hidden" name="invite_code" value={challenge.inviteCode} />
-											<Button
-												type="submit"
-												size="sm"
-												loading={pending === `accept-${challenge.notificationId}`}
-												disabled={pending !== null}
-											>
-												Accept
-											</Button>
-										</form>
-										<form
-											method="POST"
-											action="?/declineChallenge"
-											use:enhance={submit(`decline-${challenge.notificationId}`)}
-										>
-											<input type="hidden" name="match_id" value={challenge.matchId} />
-											<Button
-												type="submit"
-												size="sm"
-												variant="secondary"
-												outline
-												loading={pending === `decline-${challenge.notificationId}`}
-												disabled={pending !== null}
-											>
-												Decline
-											</Button>
-										</form>
-									</div>
-								</li>
-							{/each}
-						</ul>
-					</Frame>
-				{/if}
-
-				<h2 id="friends" class="font-display text-2xl">
-					Friends <span class="text-lg text-ash">({onlineFriends} online)</span>
-				</h2>
-
-				{#if data.friends === null}
-					<p class="mt-3 text-ash italic">Your friends could not be loaded.</p>
-				{:else if data.friends.length === 0}
-					<p class="mt-3 text-ash italic">
-						No friends yet. Find players with the search at the top.
-					</p>
-				{:else}
-					<ul class="mt-2 divide-y divide-bronze/20">
-						{#each data.friends as friend (friend.id)}
-							<li>
-								<Row titleHref="/players/{friend.id}" title={friend.username}>
-									{#snippet lead()}
-										<Avatar name={friend.username} src={friend.avatarUrl} class="size-10 text-xl" />
-									{/snippet}
-									{#snippet subtitle()}
-										{#if friend.inMatch}
-											<span class="text-warning-light italic">
-												In a duel{friend.matchTurn !== null ? `, turn ${friend.matchTurn}` : ''}
-											</span>
-										{:else}
-											<Presence online={friend.online} lastSeen={friend.lastSeen} />
-										{/if}
-									{/snippet}
-									{#if friend.online && !friend.inMatch}
-										<form
-											method="POST"
-											action="?/challenge"
-											use:enhance={submit(`challenge-${friend.id}`)}
-										>
-											<input type="hidden" name="user_id" value={friend.id} />
-											<input type="hidden" name="time_control_seconds" value={seconds} />
-											<input
-												type="hidden"
-												name="mode"
-												value={privateWithPerks ? 'CASUAL' : 'CASUAL_NO_PERKS'}
-											/>
-											<Button
-												type="submit"
-												size="sm"
-												outline
-												loading={pending === `challenge-${friend.id}`}
-												disabled={pending !== null}
-											>
-												Challenge
-											</Button>
-										</form>
-									{/if}
-								</Row>
-							</li>
-						{/each}
-					</ul>
-					<a
-						href="/profile/friends"
-						class="mt-2 inline-block text-bronze underline-offset-4 hover:text-bone hover:underline"
-					>
-						All friends
-					</a>
-				{/if}
-
-				{#if data.requests !== null && data.requests.total > 0}
-					<Frame variant="double-border" class="mt-8">
-						<h3 class="font-display text-xl">
-							Friend requests <span class="text-ash">({data.requests.total})</span>
-						</h3>
-						<ul class="mt-2 space-y-3">
-							{#each data.requests.items as request (request.requestId)}
-								<li class="flex items-center justify-between gap-3">
-									<a href="/players/{request.id}" class="truncate hover:text-accent"
-										>{request.username}</a
-									>
-									<form
-										method="POST"
-										action="?/acceptRequest"
-										use:enhance={submit(`accept-${request.requestId}`)}
-									>
-										<input type="hidden" name="request_id" value={request.requestId} />
-										<Button
-											type="submit"
-											size="sm"
-											loading={pending === `accept-${request.requestId}`}
-											disabled={pending !== null}
-										>
-											Accept
-										</Button>
-									</form>
-								</li>
-							{/each}
-						</ul>
-						{#if data.requests.total > data.requests.items.length}
-							<a
-								href="/profile/friends/requests"
-								class="mt-3 inline-block text-bronze underline-offset-4 hover:text-bone hover:underline"
-							>
-								See all requests
-							</a>
-						{/if}
-					</Frame>
-				{/if}
+				<ChallengeList challenges={data.challenges} {pending} {submit} />
+				<FriendsPanel
+					friends={data.friends}
+					requests={data.requests}
+					{seconds}
+					withPerks={privateWithPerks}
+					{pending}
+					{submit}
+				/>
 			</aside>
 		</div>
 	</Frame>

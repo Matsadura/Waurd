@@ -22,6 +22,9 @@
 				if (!cancelled) {
 					if (res.status === 404) {
 						await goto('/play');
+					} else if (res.status === 401) {
+						// signed out (or the session expired) while waiting
+						await goto('/login');
 					} else if (!res.ok) {
 						pollError = `Connection issue (HTTP ${res.status})`;
 					} else {

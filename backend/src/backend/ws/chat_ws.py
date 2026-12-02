@@ -125,6 +125,22 @@ async def notify_challenge(
     )
 
 
+async def notify_challenge_declined(
+    notification_id: int, decliner: dict, challenger_id: bytes, match_id: str
+) -> None:
+    """The challenged player said no: tell the challenger, whose lobby closed."""
+    await push(
+        [user_id_to_string(challenger_id)],
+        {
+            "type": "SOCIAL_NOTIFICATION",
+            "kind": "CHALLENGE_DECLINED",
+            "notification_id": notification_id,
+            "match_id": match_id,
+            "user": decliner,
+        },
+    )
+
+
 async def notify_friend_accepted(
     notification_id: int, request_id: int, accepter: dict, sender_id: bytes
 ) -> None:

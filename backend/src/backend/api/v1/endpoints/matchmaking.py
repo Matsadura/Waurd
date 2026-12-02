@@ -50,7 +50,11 @@ from backend.schemas.matchmaking import (
     QueueStatusEnum,
     QueueTicketResponse,
 )
-from backend.ws.chat_ws import notify_challenge, player
+from backend.ws.chat_ws import (
+    notify_challenge,
+    notify_challenge_declined,
+    player,
+)
 from backend.ws.match_ws import resign_live
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from redis.asyncio import Redis
@@ -310,6 +314,58 @@ async def challenge_player(
         },
     )
     return _lobby_response(match, current_user)
+
+
+@router.post(
+    "/challenges/{match_id}/decline",
+    status_code=status.HTTP_200_OK,
+    summary="Decline a challenge: its lobby closes and the challenger is told",
+)
+async def decline_challenge(
+    match_id: str,
+    background: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Only the challenged player can decline. The lobby is closed (ABANDONED),
+    so the challenger's lobby page goes back to Play, where a
+    CHALLENGE_DECLINED notification says who declined."""
+    try:
+        match_bytes = user_id_to_bytes(match_id)
+    except ValueError:
+        raise BadRequestException("Invalid match UUID format")
+
+    challenge = await db.scalar(
+        select(Notification).where(
+            Notification.user_id == current_user.id,
+            Notification.kind == NotificationKind.MATCH_CHALLENGE,
+            Notification.match_id == match_bytes,
+        )
+    )
+    if challenge is None:
+        raise EntityNotFoundException("Challenge not found")
+    match = await MatchRepository(db).get_match_by_id(match_bytes)
+    if match is None or match.status != MatchStatus.WAITING:
+        raise BadRequestException("This challenge is no longer open.")
+
+    match.status = MatchStatus.ABANDONED
+    challenge.is_read = True
+    note = Notification(
+        user_id=match.player1_id,
+        kind=NotificationKind.CHALLENGE_DECLINED,
+        actor_id=current_user.id,
+        match_id=match.id,
+    )
+    db.add(note)
+    await db.flush()
+    background.add_task(
+        notify_challenge_declined,
+        note.id,
+        player(current_user),
+        match.player1_id,
+        user_id_to_string(match.id),
+    )
+    return {"detail": "Challenge declined"}
 
 
 @router.post(

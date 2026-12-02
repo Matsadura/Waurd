@@ -18,7 +18,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 OLD_KINDS = ("FRIEND_REQUEST", "FRIEND_ACCEPTED")
-NEW_KINDS = (*OLD_KINDS, "MATCH_CHALLENGE")
+NEW_KINDS = (*OLD_KINDS, "MATCH_CHALLENGE", "CHALLENGE_DECLINED")
 
 
 def upgrade() -> None:
@@ -43,7 +43,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM notifications WHERE kind = 'MATCH_CHALLENGE'")
+    op.execute(
+        "DELETE FROM notifications"
+        " WHERE kind IN ('MATCH_CHALLENGE', 'CHALLENGE_DECLINED')"
+    )
     op.drop_constraint("fk_notifications_match_id", "notifications", type_="foreignkey")
     op.drop_column("notifications", "match_id")
     op.alter_column(

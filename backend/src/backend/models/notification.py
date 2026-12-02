@@ -22,6 +22,7 @@ class NotificationKind(str, enum.Enum):
     FRIEND_REQUEST = "FRIEND_REQUEST"
     FRIEND_ACCEPTED = "FRIEND_ACCEPTED"
     MATCH_CHALLENGE = "MATCH_CHALLENGE"  # a private duel waiting for this player
+    CHALLENGE_DECLINED = "CHALLENGE_DECLINED"  # to the challenger; the lobby is closed
 
 
 class Notification(Base):

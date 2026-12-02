@@ -36,7 +36,7 @@ type OverviewResponse = {
 
 type NotificationResponse = {
 	id: number;
-	kind: 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'MATCH_CHALLENGE';
+	kind: 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'MATCH_CHALLENGE' | 'CHALLENGE_DECLINED';
 	user: FriendResponse;
 	is_read: boolean;
 	challenge: {
@@ -153,10 +153,18 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 							notificationId: n.id,
 							from: n.user.username,
 							fromId: n.user.id,
+							matchId: n.challenge!.match_id,
 							inviteCode: n.challenge!.invite_code,
 							seconds: n.challenge!.time_control_seconds,
 							mode: n.challenge!.mode
-						}))
+						})),
+		// your challenges that were turned down, until you dismiss them
+		declined:
+			notifications === null
+				? []
+				: notifications.items
+						.filter((n) => n.kind === 'CHALLENGE_DECLINED' && !n.is_read)
+						.map((n) => ({ notificationId: n.id, by: n.user.username }))
 	};
 };
 
@@ -242,12 +250,28 @@ export const actions: Actions = {
 		}
 	},
 
+	// closes the challenger's lobby and tells them
 	declineChallenge: async ({ request, fetch }) => {
+		const formData = await request.formData();
+		const matchId = String(formData.get('match_id') ?? '');
+
+		const res = await serverAPIFetch(fetch, 'POST', `/matchmaking/challenges/${matchId}/decline`);
+
+		if (!res.ok) {
+			return fail(res.status, {
+				error: await errorMessage(res, `Could not decline (HTTP ${res.status}).`)
+			});
+		} else {
+			return { declined: true };
+		}
+	},
+
+	dismissNotice: async ({ request, fetch }) => {
 		const formData = await request.formData();
 		const notificationId = Number(formData.get('notification_id'));
 
 		if (!Number.isSafeInteger(notificationId) || notificationId <= 0) {
-			return fail(400, { error: 'Invalid challenge.' });
+			return fail(400, { error: 'Invalid notice.' });
 		} else {
 			const res = await serverAPIFetch(fetch, 'POST', '/notifications/read', {
 				up_to: notificationId
@@ -255,10 +279,10 @@ export const actions: Actions = {
 
 			if (!res.ok) {
 				return fail(res.status, {
-					error: await errorMessage(res, `Could not decline (HTTP ${res.status}).`)
+					error: await errorMessage(res, `Could not dismiss (HTTP ${res.status}).`)
 				});
 			} else {
-				return { declined: true };
+				return { dismissed: true };
 			}
 		}
 	},

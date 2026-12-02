@@ -112,6 +112,29 @@
 			</div>
 		{/if}
 
+		{#each data.declined as notice (notice.notificationId)}
+			<div in:fade class="mb-6 flex items-center gap-3">
+				<Notice variant="info" class="flex-1">{notice.by} declined your challenge.</Notice>
+				<form
+					method="POST"
+					action="?/dismissNotice"
+					use:enhance={submit(`dismiss-${notice.notificationId}`)}
+				>
+					<input type="hidden" name="notification_id" value={notice.notificationId} />
+					<Button
+						type="submit"
+						size="sm"
+						variant="secondary"
+						outline
+						loading={pending === `dismiss-${notice.notificationId}`}
+						disabled={pending !== null}
+					>
+						Dismiss
+					</Button>
+				</form>
+			</div>
+		{/each}
+
 		<div class="grid items-start gap-10 lg:grid-cols-[17rem_1fr_19rem]">
 			<!-- On phones the duel comes first, then you, then your friends -->
 			<section aria-labelledby="arena" class="lg:order-2">
@@ -420,11 +443,7 @@
 											action="?/declineChallenge"
 											use:enhance={submit(`decline-${challenge.notificationId}`)}
 										>
-											<input
-												type="hidden"
-												name="notification_id"
-												value={challenge.notificationId}
-											/>
+											<input type="hidden" name="match_id" value={challenge.matchId} />
 											<Button
 												type="submit"
 												size="sm"

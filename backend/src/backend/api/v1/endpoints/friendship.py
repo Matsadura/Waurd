@@ -1,3 +1,5 @@
+from typing import Literal
+
 from backend.api.dependencies.auth import get_current_user
 from backend.core.exceptions import (
     BadRequestException,
@@ -7,91 +9,91 @@ from backend.core.identifiers import parse_user_id
 from backend.core.identifiers import user_id_to_string as bytes_to_str
 from backend.db.session import get_db
 from backend.models.friendship import Friendship, FriendshipStatus
+from backend.models.notification import Notification, NotificationKind
 from backend.models.user import User
 from backend.repositories.friendship import FriendshipRepository
 from backend.repositories.user import UserRepository
 from backend.schemas.friendship import (
-    FriendListResponse,
     FriendRequestCreate,
     FriendRequestUpdate,
     FriendshipResponse,
     FriendUserResponse,
-    PendingRequestsResponse,
+    PendingRequestResponse,
     RequestAction,
+    friend_user_response,
 )
-from fastapi import APIRouter, Depends, status
+from backend.schemas.pagination import PaginatedResponse
+from backend.ws.chat_ws import notify_friend_accepted, notify_friend_request, player
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/friends", tags=["Friendships & Social"])
 
 
-# 1. GET /friends - List all accepted friends
 @router.get(
     "",
-    response_model=FriendListResponse,
+    response_model=PaginatedResponse[FriendUserResponse],
     status_code=status.HTTP_200_OK,
-    summary="List all accepted friends",
+    summary="List accepted friends",
 )
 async def get_friends(
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    size: int = Query(20, ge=1, le=100, description="Friends per page"),
+    q: str | None = Query(
+        None,
+        min_length=1,
+        max_length=32,
+        description="Only friends whose username contains this (any case)",
+    ),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
+    """Friends, online ones first, then by username. ?q= searches usernames
+    across every page; total and pages count only the matches."""
     repo = FriendshipRepository(db)
-    friends = await repo.get_accepted_friends(current_user.id)
-
-    friend_responses = [
-        FriendUserResponse(
-            id=bytes_to_str(friend.id),
-            username=friend.username,
-            avatar_url=friend.avatar_url,
-            is_online=friend.is_online,
-            last_seen_at=friend.last_seen_at,
-        )
-        for friend in friends
-    ]
-    return FriendListResponse(friends=friend_responses)
-
-
-# 2. GET /friends/requests - List pending incoming and outgoing requests
-@router.get(
-    "/requests",
-    response_model=PendingRequestsResponse,
-    status_code=status.HTTP_200_OK,
-    summary="List pending incoming and outgoing friend requests",
-)
-async def get_pending_requests(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    repo = FriendshipRepository(db)
-    incoming, outgoing = await repo.get_pending_requests(current_user.id)
-
-    return PendingRequestsResponse(
-        incoming=[
-            FriendUserResponse(
-                id=bytes_to_str(requester.id),
-                username=requester.username,
-                avatar_url=requester.avatar_url,
-                is_online=requester.is_online,
-                last_seen_at=requester.last_seen_at,
-            )
-            for requester in incoming
-        ],
-        outgoing=[
-            FriendUserResponse(
-                id=bytes_to_str(addressee.id),
-                username=addressee.username,
-                avatar_url=addressee.avatar_url,
-                is_online=addressee.is_online,
-                last_seen_at=addressee.last_seen_at,
-            )
-            for addressee in outgoing
-        ],
+    skip = (page - 1) * size
+    friends, total = await repo.get_accepted_friends(
+        current_user.id, skip=skip, limit=size, query=q
     )
 
+    items = [friend_user_response(friend) for friend in friends]
+    return PaginatedResponse.create(items=items, total=total, page=page, size=size)
 
-# 3. POST /friends/requests - Send a friend request by target_user_id or username
+
+@router.get(
+    "/requests",
+    response_model=PaginatedResponse[PendingRequestResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List pending incoming or outgoing friend requests",
+)
+async def get_pending_requests(
+    direction: Literal["incoming", "outgoing"] = Query(
+        "incoming", description="Filter by incoming or outgoing requests"
+    ),
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    size: int = Query(20, ge=1, le=100, description="Requests per page"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    repo = FriendshipRepository(db)
+    skip = (page - 1) * size
+    rows, total = await repo.get_pending_requests_by_direction(
+        current_user.id, direction=direction, skip=skip, limit=size
+    )
+
+    items = [
+        PendingRequestResponse(
+            **friend_user_response(user).model_dump(),
+            request_id=friendship.id,
+            requested_at=friendship.created_at,
+        )
+        for user, friendship in rows
+    ]
+    return PaginatedResponse.create(items=items, total=total, page=page, size=size)
+
+
 @router.post(
     "/requests",
     response_model=FriendshipResponse,
@@ -100,8 +102,9 @@ async def get_pending_requests(
 )
 async def send_friend_request(
     payload: FriendRequestCreate,
+    background: BackgroundTasks,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     user_repo = UserRepository(db)
     target_user: User | None = None
@@ -131,6 +134,22 @@ async def send_friend_request(
         status=FriendshipStatus.PENDING,
     )
     friendship = await friend_repo.create(friendship_instance)
+    note = Notification(
+        user_id=target_user.id,
+        kind=NotificationKind.FRIEND_REQUEST,
+        actor_id=current_user.id,
+        request_id=friendship.id,
+    )
+    db.add(note)
+    await db.flush()
+    # runs after the response, so after the commit: the request is in the lists
+    background.add_task(
+        notify_friend_request,
+        note.id,
+        friendship.id,
+        player(current_user),
+        target_user.id,
+    )
 
     return FriendshipResponse(
         id=friendship.id,
@@ -142,7 +161,6 @@ async def send_friend_request(
     )
 
 
-# 4. PATCH /friends/requests/{request_id} - Accept or decline an incoming friend request
 @router.patch(
     "/requests/{request_id}",
     response_model=FriendshipResponse,
@@ -152,8 +170,9 @@ async def send_friend_request(
 async def handle_friend_request(
     request_id: int,
     payload: FriendRequestUpdate,
+    background: BackgroundTasks,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     friend_repo = FriendshipRepository(db)
     friendship = await friend_repo.get_by_id(request_id)
@@ -178,6 +197,30 @@ async def handle_friend_request(
     updated = await friend_repo.update(
         friendship, {"status": FriendshipStatus.ACCEPTED}
     )
+    # answered, so the request's own notification is no longer news
+    await db.execute(
+        update(Notification)
+        .where(
+            Notification.request_id == updated.id,
+            Notification.user_id == current_user.id,
+        )
+        .values(is_read=True)
+    )
+    note = Notification(
+        user_id=updated.requester_id,
+        kind=NotificationKind.FRIEND_ACCEPTED,
+        actor_id=current_user.id,
+        request_id=updated.id,
+    )
+    db.add(note)
+    await db.flush()
+    background.add_task(
+        notify_friend_accepted,
+        note.id,
+        updated.id,
+        player(current_user),
+        updated.requester_id,
+    )
 
     return FriendshipResponse(
         id=updated.id,
@@ -189,7 +232,32 @@ async def handle_friend_request(
     )
 
 
-# 5. DELETE /friends/{friend_id} - Remove an accepted friend
+@router.delete(
+    "/requests/{request_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Withdraw a friend request you sent",
+)
+async def withdraw_friend_request(
+    request_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Only the sender can withdraw, and only while the request is pending;
+    the recipient declines with PATCH instead."""
+    friend_repo = FriendshipRepository(db)
+    friendship = await friend_repo.get_by_id(request_id)
+
+    if (
+        not friendship
+        or friendship.requester_id != current_user.id
+        or friendship.status != FriendshipStatus.PENDING
+    ):
+        raise EntityNotFoundException("Pending friend request you sent not found")
+
+    await friend_repo.delete(friendship)
+    return {"detail": "Friend request withdrawn"}
+
+
 @router.delete(
     "/{friend_id}",
     status_code=status.HTTP_200_OK,
@@ -198,7 +266,7 @@ async def handle_friend_request(
 async def remove_friend(
     friend_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     target_bytes = parse_user_id(friend_id)
     friend_repo = FriendshipRepository(db)
@@ -211,7 +279,6 @@ async def remove_friend(
     return {"detail": "Friend successfully removed"}
 
 
-# 6. POST /friends/block/{target_user_id} - Block a user
 @router.post(
     "/block/{target_user_id}",
     response_model=FriendshipResponse,
@@ -221,7 +288,7 @@ async def remove_friend(
 async def block_user(
     target_user_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     target_bytes = parse_user_id(target_user_id)
 
@@ -235,14 +302,16 @@ async def block_user(
     existing = await friend_repo.get_by_users(current_user.id, target_bytes)
 
     if existing:
-        # A pair shares one row, so taking over the other user's block would
-        # let the blocked user remove it through the unblock endpoint.
         if (
             existing.status == FriendshipStatus.BLOCKED
             and existing.requester_id != current_user.id
         ):
             raise BadRequestException("Cannot block this user")
 
+        # the row lives on as the block: drop what it said about a friendship
+        await db.execute(
+            delete(Notification).where(Notification.request_id == existing.id)
+        )
         updated = await friend_repo.update(
             existing,
             {
@@ -278,7 +347,6 @@ async def block_user(
     )
 
 
-# 7. DELETE /friends/block/{target_user_id} - Unblock a previously blocked user
 @router.delete(
     "/block/{target_user_id}",
     status_code=status.HTTP_200_OK,
@@ -287,7 +355,7 @@ async def block_user(
 async def unblock_user(
     target_user_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     target_bytes = parse_user_id(target_user_id)
     friend_repo = FriendshipRepository(db)

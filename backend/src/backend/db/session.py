@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=settings.ENVIRONMENT == "development",
+    # no echo: logged SQL carries its values, emails and password hashes too
     pool_size=10,
     max_overflow=20,
     pool_recycle=1800,
@@ -21,7 +21,12 @@ async_session_maker = async_sessionmaker(
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI route dependency yielding an async database session."""
+    """FastAPI route dependency yielding an async database session.
+
+    Use it as Depends(get_db, scope="function"): the commit then runs before
+    the response is sent, so the client never sees an answer for a change that
+    isn't saved yet, or that fails to save.
+    """
     async with async_session_maker() as session:
         try:
             yield session

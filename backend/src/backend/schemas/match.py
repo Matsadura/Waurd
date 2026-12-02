@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from backend.core.identifiers import user_id_to_string
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator
 
 
 class MatchResponse(BaseModel):
@@ -9,16 +9,20 @@ class MatchResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
     id: str = Field(..., description="Unique identifier for the match")
-    tournament_id: str | None = Field(
-        None, description="Unique identifier for the tournament (if applicable)"
-    )
     player1_id: str = Field(..., description="Unique identifier for player 1")
-    player2_id: str = Field(..., description="Unique identifier for player 2")
-    is_ai_match: bool = Field(
-        ..., description="Indicates if the match is against an AI opponent"
+    player2_id: str | None = Field(
+        None, description="Unique identifier for player 2 (empty while waiting)"
     )
-    ai_difficulty: str | None = Field(
-        None, description="Difficulty level of the AI opponent (if applicable)"
+    # read from the loaded player relationships, so history shows names in one call
+    player1_username: str = Field(
+        ...,
+        validation_alias=AliasPath("player1", "username"),
+        description="Player 1's username",
+    )
+    player2_username: str | None = Field(
+        None,
+        validation_alias=AliasPath("player2", "username"),
+        description="Player 2's username (empty while waiting)",
     )
     time_control_seconds: int = Field(
         ..., description="Time control for the match in seconds"
@@ -48,10 +52,20 @@ class MatchResponse(BaseModel):
     ended_at: datetime | None = Field(
         None, description="Timestamp when the match ended (if applicable)"
     )
-
-    @field_validator(
-        "id", "tournament_id", "player1_id", "player2_id", "winner_id", mode="before"
+    player1_elo_before: int | None = Field(
+        None, description="Player 1's rating before the match (once it ended)"
     )
+    player1_elo_after: int | None = Field(
+        None, description="Player 1's rating after the match (once it ended)"
+    )
+    player2_elo_before: int | None = Field(
+        None, description="Player 2's rating before the match (once it ended)"
+    )
+    player2_elo_after: int | None = Field(
+        None, description="Player 2's rating after the match (once it ended)"
+    )
+
+    @field_validator("id", "player1_id", "player2_id", "winner_id", mode="before")
     @classmethod
     def serialize_ids(cls, value: bytes | str | None) -> str | None:
         return None if value is None else user_id_to_string(value)

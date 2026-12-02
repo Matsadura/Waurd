@@ -1,53 +1,45 @@
+import asyncio
 import re
 import secrets
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
+from backend.api.cookies import set_session_cookies, set_two_factor_cookie
 from backend.api.dependencies.auth import (
     cookie_scheme,
+    get_redis,
     get_session_store,
+    get_two_factor_store,
     verify_csrf,
 )
+from backend.api.v1.endpoints.two_factor import start_login_challenge
 from backend.core.config import settings
+from backend.core.email import EmailSender, get_email_sender
 from backend.core.exceptions import (
-    BadGatewayException,
-    BadRequestException,
     ServiceUnavailableException,
+    TooManyRequestsException,
     UnauthorizedException,
     UserAlreadyExistsException,
 )
-from backend.core.security import hash_password, verify_password
+from backend.core.security import DUMMY_HASH, hash_password, verify_password
 from backend.core.session_store import RedisSessionStore
+from backend.core.suspension import ensure_not_suspended, is_suspended
+from backend.core.two_factor import TwoFactorStore
 from backend.db.session import get_db
 from backend.db.uow import UnitOfWork
 from backend.models.user import OAuthProvider, User
+from backend.models.user_stats import UserStats
 from backend.repositories.user import UserRepository
 from backend.schemas.auth import LoginRequest
+from backend.schemas.two_factor import TwoFactorChallengeResponse
 from backend.schemas.user import UserCreateRequest, UserResponse
+from backend.ws.chat_ws import disconnect
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, Depends, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
-
-
-def _set_session_cookies(response: Response, session_id: str) -> None:
-    response.set_cookie(
-        key=settings.SESSION_COOKIE_NAME,
-        value=session_id,
-        httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite=settings.SESSION_COOKIE_SAMESITE,
-        max_age=settings.SESSION_TTL_SECONDS,
-    )
-    response.set_cookie(
-        key=settings.CSRF_COOKIE_NAME,
-        value=secrets.token_urlsafe(32),
-        httponly=False,
-        secure=settings.COOKIE_SECURE,
-        samesite=settings.SESSION_COOKIE_SAMESITE,
-        max_age=settings.SESSION_TTL_SECONDS,
-    )
 
 
 async def _google_username(
@@ -64,28 +56,78 @@ async def _google_username(
     return f"{base[:23]}_{secrets.token_hex(4)}"
 
 
-@router.post("/login", response_model=UserResponse)
+def _with_query_param(url: str, key: str, value: str) -> str:
+    parts = urlsplit(url)
+    query = urlencode([*parse_qsl(parts.query), (key, value)])
+    return urlunsplit(parts._replace(query=query))
+
+
+def _google_error(code: str) -> RedirectResponse:
+    """Back to the frontend with ?google_error=<code>: the browser is on our
+    callback, so a JSON error would be shown raw instead of in the login UI."""
+    response = RedirectResponse(
+        _with_query_param(settings.GOOGLE_FRONTEND_REDIRECT_URI, "google_error", code),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+    response.delete_cookie("google_oauth_state", path="/")
+    return response
+
+
+@router.post(
+    "/login",
+    response_model=UserResponse,
+    responses={
+        status.HTTP_202_ACCEPTED: {
+            "model": TwoFactorChallengeResponse,
+            "description": "Password accepted; a code was emailed. "
+            "Finish with POST /auth/2fa/verify",
+        }
+    },
+)
 async def login(
     credentials: LoginRequest,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
+    redis: aioredis.Redis = Depends(get_redis),
     session_store: RedisSessionStore = Depends(get_session_store),
-) -> UserResponse:
-    """Authenticate a user and create a new session."""
-    user_repo = UserRepository(db)
-    user = await user_repo.get_by_email(credentials.email)
+    two_factor_store: TwoFactorStore = Depends(get_two_factor_store),
+    email_sender: EmailSender = Depends(get_email_sender),
+) -> UserResponse | JSONResponse:
+    """Authenticate a user and create a new session.
 
-    if (
-        not user
-        or not user.password_hash
-        or not verify_password(credentials.password, user.password_hash)
-    ):
+    Users with 2FA enabled are emailed a code and get a 202 challenge instead.
+    Too many wrong passwords for one email lock it out for a while.
+    """
+    failures_key = f"login-failures:{credentials.email.lower()}"
+    if int(await redis.get(failures_key) or 0) >= settings.LOGIN_MAX_FAILURES:
+        raise TooManyRequestsException(
+            "Too many failed sign-in attempts. Try again later."
+        )
+
+    user = await UserRepository(db).get_by_email(credentials.email)
+    # an unknown email is checked against a dummy hash, so it takes as long
+    hashed = user.password_hash if user and user.password_hash else DUMMY_HASH
+    valid = await asyncio.to_thread(verify_password, credentials.password, hashed)
+    if not user or not user.password_hash or not valid:
+        await redis.incr(failures_key)
+        await redis.expire(failures_key, settings.LOGIN_LOCKOUT_SECONDS, nx=True)
         raise UnauthorizedException("Invalid email or password")
+    await redis.delete(failures_key)
+    # only after the password checks out, so this can't probe who is suspended
+    ensure_not_suspended(user)
+
+    if user.two_factor_enabled:
+        token, body = await start_login_challenge(user, two_factor_store, email_sender)
+        challenge = JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED, content=body.model_dump()
+        )
+        set_two_factor_cookie(challenge, token)
+        return challenge
 
     session_id = await session_store.create_session(
         user_id=user.id,
     )
-    _set_session_cookies(response, session_id)
+    set_session_cookies(response, session_id)
 
     return UserResponse.model_validate(user)
 
@@ -136,10 +178,12 @@ async def google_callback(
     error: str | None = None,
     state_cookie: str | None = Cookie(None, alias="google_oauth_state"),
     session_store: RedisSessionStore = Depends(get_session_store),
+    two_factor_store: TwoFactorStore = Depends(get_two_factor_store),
+    email_sender: EmailSender = Depends(get_email_sender),
 ) -> RedirectResponse:
     """Exchange Google's code, create or find the user, and start a session."""
     if error:
-        raise BadRequestException("Google authentication was cancelled")
+        return _google_error("cancelled")
     if (
         not code
         or not state
@@ -147,9 +191,9 @@ async def google_callback(
         or not secrets.compare_digest(state, state_cookie)
         or not await session_store.consume_oauth_state(state)
     ):
-        raise BadRequestException("Invalid or expired Google authentication state")
+        return _google_error("invalid_state")
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise ServiceUnavailableException("Google authentication is not configured")
+        return _google_error("not_configured")
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -166,7 +210,7 @@ async def google_callback(
             token_response.raise_for_status()
             access_token = token_response.json().get("access_token")
             if not access_token:
-                raise BadGatewayException("Google did not return an access token")
+                return _google_error("google_failed")
 
             profile_response = await client.get(
                 "https://openidconnect.googleapis.com/v1/userinfo",
@@ -174,8 +218,8 @@ async def google_callback(
             )
             profile_response.raise_for_status()
             profile = profile_response.json()
-    except httpx.HTTPError as exc:
-        raise BadGatewayException("Could not complete Google authentication") from exc
+    except httpx.HTTPError:
+        return _google_error("google_failed")
 
     google_id = profile.get("sub")
     email = profile.get("email")
@@ -184,18 +228,14 @@ async def google_callback(
         or not isinstance(email, str)
         or not profile.get("email_verified")
     ):
-        raise BadRequestException(
-            "Google account does not provide a verified email address"
-        )
+        return _google_error("email_not_verified")
 
     async with UnitOfWork() as uow:
         user = await uow.users.get_by_oauth_id(google_id)
         if user is None:
             existing_user = await uow.users.get_by_email(email)
             if existing_user:
-                raise UserAlreadyExistsException(
-                    "An account with this email already exists. Log in with your password first."
-                )
+                return _google_error("account_exists")
 
             user = await uow.users.create(
                 User(
@@ -205,17 +245,37 @@ async def google_callback(
                     oauth_provider=OAuthProvider.GOOGLE,
                     oauth_id=google_id,
                     avatar_url=profile.get("picture"),
+                    stats=UserStats(),
                 )
             )
         await uow.commit()
         await uow.session.refresh(user)
+
+    if is_suspended(user):
+        return _google_error("suspended")
+
+    if user.two_factor_enabled:
+        # The frontend sees ?two_factor=required and asks for the emailed code.
+        try:
+            token, _ = await start_login_challenge(user, two_factor_store, email_sender)
+        except TooManyRequestsException:
+            return _google_error("cooldown")
+        response = RedirectResponse(
+            _with_query_param(
+                settings.GOOGLE_FRONTEND_REDIRECT_URI, "two_factor", "required"
+            ),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        set_two_factor_cookie(response, token)
+        response.delete_cookie("google_oauth_state", path="/")
+        return response
 
     session_id = await session_store.create_session(user.id)
     response = RedirectResponse(
         settings.GOOGLE_FRONTEND_REDIRECT_URI,
         status_code=status.HTTP_303_SEE_OTHER,
     )
-    _set_session_cookies(response, session_id)
+    set_session_cookies(response, session_id)
     response.delete_cookie("google_oauth_state", path="/")
     return response
 
@@ -232,7 +292,9 @@ async def logout(
 ) -> None:
     """Invalidate the current session and clear cookies."""
     if session_id:
-        await session_store.delete_session(session_id)
+        user_id = await session_store.delete_session(session_id)
+        if user_id:  # its chat sockets, open in other tabs too
+            await disconnect(user_id, session_id)
 
     response.delete_cookie(key=settings.SESSION_COOKIE_NAME, path="/")
     response.delete_cookie(key=settings.CSRF_COOKIE_NAME, path="/")
@@ -283,7 +345,10 @@ async def register_user(
             User(
                 username=user_create.username,
                 email=user_create.email,
-                password_hash=hash_password(user_create.password),
+                password_hash=await asyncio.to_thread(
+                    hash_password, user_create.password
+                ),
+                stats=UserStats(),
             )
         )
         await uow.commit()

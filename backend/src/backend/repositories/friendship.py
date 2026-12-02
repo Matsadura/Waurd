@@ -1,7 +1,7 @@
 from backend.models.friendship import Friendship, FriendshipStatus
 from backend.models.user import User
 from backend.repositories.base import BaseRepository
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -28,59 +28,81 @@ class FriendshipRepository(BaseRepository[Friendship]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_accepted_friends(self, user_id_bytes: bytes) -> list[User]:
-        """Returns all User records who have an ACCEPTED friendship with the user."""
-        stmt = select(Friendship).where(
-            Friendship.status == FriendshipStatus.ACCEPTED,
-            or_(
-                Friendship.requester_id == user_id_bytes,
-                Friendship.addressee_id == user_id_bytes,
-            ),
-        )
-        result = await self.session.execute(stmt)
-        friendships = result.scalars().all()
-
-        friend_ids = [
-            f.addressee_id if f.requester_id == user_id_bytes else f.requester_id
-            for f in friendships
-        ]
-
-        if not friend_ids:
-            return []
-
-        users_stmt = select(User).where(User.id.in_(friend_ids))
-        users_result = await self.session.execute(users_stmt)
-        return list(users_result.scalars().all())
-
-    async def get_pending_requests(
-        self, user_id_bytes: bytes
-    ) -> tuple[list[User], list[User]]:
-        """
-        Returns incoming and outgoing pending friend request user lists.
-        Tuple: (incoming_request_users, outgoing_request_users)
-        """
-        # Incoming
-        inc_stmt = (
-            select(User)
-            .join(Friendship, Friendship.requester_id == User.id)
-            .where(
-                Friendship.addressee_id == user_id_bytes,
-                Friendship.status == FriendshipStatus.PENDING,
+    async def accepted_friend_ids(self, user_id: bytes) -> list[bytes]:
+        """Every accepted friend's id, in either direction."""
+        rows = await self.session.execute(
+            select(Friendship.requester_id, Friendship.addressee_id).where(
+                or_(
+                    Friendship.requester_id == user_id,
+                    Friendship.addressee_id == user_id,
+                ),
+                Friendship.status == FriendshipStatus.ACCEPTED,
             )
         )
-        inc_res = await self.session.execute(inc_stmt)
-        incoming_users = list(inc_res.scalars().all())
+        return [a if b == user_id else b for a, b in rows]
 
-        # Outgoing
-        out_stmt = (
-            select(User)
-            .join(Friendship, Friendship.addressee_id == User.id)
-            .where(
-                Friendship.requester_id == user_id_bytes,
-                Friendship.status == FriendshipStatus.PENDING,
-            )
+    async def get_accepted_friends(
+        self, user_id: bytes, skip: int = 0, limit: int = 20, query: str | None = None
+    ) -> tuple[list[User], int]:
+        """A page of friends, online ones first, then by username. `query` keeps
+        friends whose username contains it (any case), before paging, so the
+        total counts only the matches."""
+        friend = or_(
+            (Friendship.requester_id == user_id) & (User.id == Friendship.addressee_id),
+            (Friendship.addressee_id == user_id) & (User.id == Friendship.requester_id),
         )
-        out_res = await self.session.execute(out_stmt)
-        outgoing_users = list(out_res.scalars().all())
+        conditions = [Friendship.status == FriendshipStatus.ACCEPTED]
+        if query:
+            # % and _ in a username are letters to find, not wildcards
+            escaped = (
+                query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            conditions.append(User.username.ilike(f"%{escaped}%", escape="\\"))
 
-        return incoming_users, outgoing_users
+        count_stmt = (
+            select(func.count())
+            .select_from(User)
+            .join(Friendship, friend)
+            .where(*conditions)
+        )
+        total = (await self.session.execute(count_stmt)).scalar_one()
+
+        stmt = (
+            select(User)
+            .join(Friendship, friend)
+            .where(*conditions)
+            .order_by(User.is_online.desc(), User.username.asc())
+            .offset(skip)
+            .limit(limit)
+        )
+        friends = list((await self.session.execute(stmt)).scalars().all())
+        return friends, total
+
+    async def get_pending_requests_by_direction(
+        self, user_id: bytes, direction: str, skip: int = 0, limit: int = 20
+    ) -> tuple[list[tuple[User, Friendship]], int]:
+        """The other player and the request itself, newest first."""
+        if direction == "incoming":
+            condition = (Friendship.addressee_id == user_id) & (
+                Friendship.status == FriendshipStatus.PENDING
+            )
+            user_join = User.id == Friendship.requester_id
+        else:
+            condition = (Friendship.requester_id == user_id) & (
+                Friendship.status == FriendshipStatus.PENDING
+            )
+            user_join = User.id == Friendship.addressee_id
+
+        count_stmt = select(func.count()).select_from(Friendship).where(condition)
+        total = (await self.session.execute(count_stmt)).scalar_one()
+
+        stmt = (
+            select(User, Friendship)
+            .join(Friendship, user_join)
+            .where(condition)
+            .order_by(Friendship.created_at.desc(), Friendship.id.desc())
+            .offset(skip)
+            .limit(limit)
+        )
+        rows = [tuple(row) for row in (await self.session.execute(stmt)).all()]
+        return rows, total

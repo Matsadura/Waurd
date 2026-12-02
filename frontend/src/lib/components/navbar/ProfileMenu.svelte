@@ -1,11 +1,16 @@
 <script lang="ts">
+	import { APIFetch } from '#lib/utils/APIFetch.ts';
+	import { goto, refreshAll } from '$app/navigation';
+
 	let {
 		open = $bindable(false),
 		username,
+		gameMaster = false,
 		ontoggle
 	}: {
 		open?: boolean;
 		username: string;
+		gameMaster?: boolean;
 		ontoggle: () => void;
 	} = $props();
 
@@ -23,6 +28,11 @@
 		if (event.target instanceof Node && !profileControls.contains(event.target)) {
 			closeMenu();
 		}
+	}
+	async function logout() {
+		await APIFetch('POST', '/auth/logout');
+		await refreshAll();
+		await goto('/login');
 	}
 </script>
 
@@ -108,12 +118,22 @@
 				Settings
 			</a>
 
+			{#if gameMaster}
+				<a
+					href="/admin"
+					class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
+					onclick={closeMenu}
+				>
+					Admin
+				</a>
+			{/if}
+
 			<div class="my-1 border-t border-white/10"></div>
 
 			<button
 				type="button"
 				class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-accent-red"
-				onclick={closeMenu}
+				onclick={logout}
 			>
 				Log out
 			</button>

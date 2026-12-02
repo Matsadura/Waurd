@@ -1,7 +1,7 @@
 # backend/core/config.py
 import os
 
-from pydantic import computed_field
+from pydantic import SecretStr, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,28 +32,47 @@ class Settings(BaseSettings):
         )
 
     # Redis Configuration
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
-    REDIS_PASSWORD: str | None = None
-    REDIS_DB: int = 0
     REDIS_POOL_SIZE: int = 20
-    REDIS_URL: str = (
-        os.getenv("REDIS_URL") or "redis://localhost:6379/0"
-    )  # Default value; will be overridden by computed property
+    REDIS_URL: str = os.getenv("REDIS_URL") or "redis://localhost:6379/0"
 
     # Google OAuth
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
-    # GOOGLE_FRONTEND_REDIRECT_URI: str = "http://localhost:3000"
+    # GOOGLE_FRONTEND_REDIRECT_URI: str = "http://localhost:5173"
     GOOGLE_FRONTEND_REDIRECT_URI: str = "http://localhost:8000/docs"  # For testing purposes; replace with your frontend URL in production
     GOOGLE_OAUTH_STATE_TTL_SECONDS: int = 600
 
-    # @computed_field
-    # @property
-    # def REDIS_URL(self) -> str:
-    #     auth = f":{self.REDIS_PASSWORD}@" if self.REDIS_PASSWORD else ""
-    #     return f"redis://{auth}{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+    # Two-factor authentication (emailed codes)
+    TWO_FACTOR_COOKIE_NAME: str = "two_factor_token"
+    TWO_FACTOR_CODE_TTL_SECONDS: int = 600
+    TWO_FACTOR_MAX_ATTEMPTS: int = 5
+    TWO_FACTOR_RESEND_COOLDOWN_SECONDS: int = 60
+
+    # Failed password logins per email before a lockout, and its length
+    LOGIN_MAX_FAILURES: int = 10
+    LOGIN_LOCKOUT_SECONDS: int = 900
+
+    # Password reset links point at this frontend page, which reads ?token=
+    PASSWORD_RESET_URL: str = "http://localhost:5173/reset-password"
+    PASSWORD_RESET_TTL_SECONDS: int = 1800
+    PASSWORD_RESET_COOLDOWN_SECONDS: int = 60
+
+    # Uploaded files. Relative paths resolve from the working directory, which
+    # is backend/ (or /app in Docker, where it is the mounted backend folder).
+    MEDIA_DIR: str = "media"
+    AVATAR_MAX_BYTES: int = 2 * 1024 * 1024
+
+    # Outgoing email. Defaults suit Gmail; MAIL_PASSWORD must be a Google app
+    # password, not the account password.
+    MAIL_USERNAME: str | None = None
+    MAIL_PASSWORD: SecretStr | None = None
+    MAIL_FROM: str | None = None  # Defaults to MAIL_USERNAME
+    MAIL_FROM_NAME: str = "Waurd"
+    MAIL_SERVER: str = "smtp.gmail.com"
+    MAIL_PORT: int = 587
+    MAIL_STARTTLS: bool = True
+    MAIL_SSL_TLS: bool = False
 
     # Cookie & Session Security
     SESSION_COOKIE_NAME: str = "session_id"
@@ -63,7 +82,7 @@ class Settings(BaseSettings):
     SESSION_COOKIE_SAMESITE: str = "lax"  # Options: 'strict', 'lax', 'none'
 
     # CORS (Must specify exact origins when allow_credentials=True)
-    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
 settings = Settings()

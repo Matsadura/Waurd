@@ -14,6 +14,8 @@ export type MatchResponse = {
 	player2_elo_after: number | null;
 	time_control_seconds: number;
 	mode?: 'RANKED' | 'CASUAL' | 'CASUAL_NO_PERKS';
+	best_word?: string | null; // this player's highest-scoring word in the match
+	best_word_score?: number | null;
 	total_turns: number | null;
 	ended_at: string | null;
 };

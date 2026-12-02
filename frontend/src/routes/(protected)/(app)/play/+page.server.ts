@@ -27,6 +27,26 @@ type LoadoutResponse = {
 
 type PendingRequestResponse = FriendResponse & { request_id: number };
 
+type FriendListResponse = FriendResponse & { in_match?: boolean; match_turn?: number | null };
+
+type OverviewResponse = {
+	players_online: number;
+	typical_wait_seconds: Record<MatchMode, number | null>;
+};
+
+type NotificationResponse = {
+	id: number;
+	kind: 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'MATCH_CHALLENGE';
+	user: FriendResponse;
+	is_read: boolean;
+	challenge: {
+		match_id: string;
+		invite_code: string;
+		time_control_seconds: number;
+		mode: MatchMode;
+	} | null;
+};
+
 function readMode(formData: FormData): MatchMode {
 	const mode = String(formData.get('mode') ?? '') as MatchMode;
 	return MATCH_MODES.includes(mode) ? mode : 'RANKED';
@@ -44,19 +64,24 @@ async function readJson<T>(res: Response): Promise<T | null> {
 export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const me = locals.user!;
 
-	const [statsRes, loadoutRes, friendsRes, requestsRes, matchesRes] = await Promise.all([
-		serverAPIFetch(fetch, 'GET', `/users/${me.id}/stats`),
-		serverAPIFetch(fetch, 'GET', '/users/me/loadout'),
-		serverAPIFetch(fetch, 'GET', '/friends?page=1&size=5'),
-		serverAPIFetch(fetch, 'GET', '/friends/requests?direction=incoming&page=1&size=3'),
-		serverAPIFetch(fetch, 'GET', `/users/${me.id}/matches?status=FINISHED&page=1&size=4`)
-	]);
+	const [statsRes, loadoutRes, friendsRes, requestsRes, matchesRes, overviewRes, notificationsRes] =
+		await Promise.all([
+			serverAPIFetch(fetch, 'GET', `/users/${me.id}/stats`),
+			serverAPIFetch(fetch, 'GET', '/users/me/loadout'),
+			serverAPIFetch(fetch, 'GET', '/friends?page=1&size=5'),
+			serverAPIFetch(fetch, 'GET', '/friends/requests?direction=incoming&page=1&size=3'),
+			serverAPIFetch(fetch, 'GET', `/users/${me.id}/matches?status=FINISHED&page=1&size=4`),
+			serverAPIFetch(fetch, 'GET', '/matchmaking/overview'),
+			serverAPIFetch(fetch, 'GET', '/notifications?page=1&size=20')
+		]);
 
 	const stats = await readJson<StatsResponse>(statsRes);
 	const loadout = await readJson<LoadoutResponse>(loadoutRes);
-	const friends = await readJson<{ items: FriendResponse[] }>(friendsRes);
+	const friends = await readJson<{ items: FriendListResponse[] }>(friendsRes);
 	const requests = await readJson<{ items: PendingRequestResponse[]; total: number }>(requestsRes);
 	const matches = await readJson<{ items: MatchResponse[] }>(matchesRes);
+	const overview = await readJson<OverviewResponse>(overviewRes);
+	const notifications = await readJson<{ items: NotificationResponse[] }>(notificationsRes);
 
 	return {
 		me: {
@@ -90,7 +115,14 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 						}))
 					},
 		// online friends come first in /friends
-		friends: friends === null ? null : friends.items.map(toFriend),
+		friends:
+			friends === null
+				? null
+				: friends.items.map((friend) => ({
+						...toFriend(friend),
+						inMatch: friend.in_match ?? false,
+						matchTurn: friend.match_turn ?? null
+					})),
 		requests:
 			requests === null
 				? null
@@ -101,7 +133,30 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 							requestId: item.request_id
 						}))
 					},
-		lastDuels: matches === null ? null : matches.items.map((m) => toProfileMatch(m, me.id))
+		lastDuels:
+			matches === null
+				? null
+				: matches.items.map((m) => ({
+						...toProfileMatch(m, me.id),
+						seconds: m.time_control_seconds,
+						bestWord: m.best_word ?? null,
+						bestWordScore: m.best_word_score ?? null
+					})),
+		overview,
+		// challenges still waiting for you; the lobby is joined with its code
+		challenges:
+			notifications === null
+				? []
+				: notifications.items
+						.filter((n) => n.kind === 'MATCH_CHALLENGE' && !n.is_read && n.challenge !== null)
+						.map((n) => ({
+							notificationId: n.id,
+							from: n.user.username,
+							fromId: n.user.id,
+							inviteCode: n.challenge!.invite_code,
+							seconds: n.challenge!.time_control_seconds,
+							mode: n.challenge!.mode
+						}))
 	};
 };
 
@@ -164,6 +219,47 @@ export const actions: Actions = {
 		} else {
 			const match = (await res.json()) as { id: string; status: MatchStatus };
 			redirect(303, routeForLobbyMatch(match));
+		}
+	},
+
+	// also a rematch: private duels are casual, so a ranked mode becomes CASUAL
+	challenge: async ({ request, fetch }) => {
+		const formData = await request.formData();
+		const mode = readMode(formData);
+
+		const res = await serverAPIFetch(fetch, 'POST', '/matchmaking/challenges', {
+			user_id: String(formData.get('user_id') ?? ''),
+			time_control_seconds: Number(formData.get('time_control_seconds') ?? 300),
+			mode: mode === 'RANKED' ? 'CASUAL' : mode
+		});
+
+		if (!res.ok) {
+			return fail(res.status, {
+				error: await errorMessage(res, `Could not send the challenge (HTTP ${res.status}).`)
+			});
+		} else {
+			redirect(303, '/play/friend');
+		}
+	},
+
+	declineChallenge: async ({ request, fetch }) => {
+		const formData = await request.formData();
+		const notificationId = Number(formData.get('notification_id'));
+
+		if (!Number.isSafeInteger(notificationId) || notificationId <= 0) {
+			return fail(400, { error: 'Invalid challenge.' });
+		} else {
+			const res = await serverAPIFetch(fetch, 'POST', '/notifications/read', {
+				up_to: notificationId
+			});
+
+			if (!res.ok) {
+				return fail(res.status, {
+					error: await errorMessage(res, `Could not decline (HTTP ${res.status}).`)
+				});
+			} else {
+				return { declined: true };
+			}
 		}
 	},
 

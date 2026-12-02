@@ -39,6 +39,42 @@
 	const clockLabel = $derived(timeControls.find((tc) => tc.seconds === seconds)?.label ?? '');
 	const onlineFriends = $derived((data.friends ?? []).filter((friend) => friend.online).length);
 
+	const modeLabel: Record<MatchMode, string> = {
+		RANKED: 'Ranked',
+		CASUAL: 'Casual',
+		CASUAL_NO_PERKS: 'No-perks'
+	};
+
+	// A name for the player's standing, from their level
+	function levelTitle(level: number): string {
+		let title = 'Apprentice';
+		if (level >= 30) {
+			title = 'Grand Scribe';
+		} else if (level >= 20) {
+			title = 'Loremaster';
+		} else if (level >= 10) {
+			title = 'Wordsmith';
+		} else if (level >= 5) {
+			title = 'Scribe';
+		}
+		return title;
+	}
+
+	// "Casual duels usually start in about 20 seconds", or nothing before any match
+	function waitText(wait: number | null | undefined): string {
+		let text = '';
+		if (wait !== null && wait !== undefined) {
+			const about =
+				wait < 60
+					? `${Math.max(5, Math.round(wait / 5) * 5)} seconds`
+					: `${Math.round(wait / 60)} min`;
+			text = ` ${modeLabel[mode]} duels usually start in about ${about}.`;
+		}
+		return text;
+	}
+
+	const clockName = (secs: number) => `${Math.round(secs / 60)} min`;
+
 	const rarityColor: Record<string, string> = {
 		common: 'text-ash',
 		uncommon: 'text-success-light',
@@ -139,6 +175,14 @@
 						Find a duel
 					</Button>
 				</form>
+				{#if data.overview !== null}
+					<p class="mt-2 text-center text-ash">
+						{data.overview.players_online}
+						{data.overview.players_online === 1 ? 'player' : 'players'} online.{waitText(
+							data.overview.typical_wait_seconds[mode]
+						)}
+					</p>
+				{/if}
 
 				<Divider class="my-8" />
 
@@ -147,7 +191,8 @@
 					<Frame variant="double-border">
 						<h3 class="font-display text-xl">Create a private duel</h3>
 						<p class="mt-1 text-ash">
-							Send the code to a friend. Uses the {clockLabel} clock, and never changes Elo.
+							Send the code, or press Challenge next to a friend. Uses the {clockLabel} clock, and never
+							changes Elo.
 						</p>
 						<form method="POST" action="?/private" use:enhance={submit('private')} class="mt-4">
 							<input type="hidden" name="time_control_seconds" value={seconds} />
@@ -198,25 +243,54 @@
 							{#each data.lastDuels as duel (duel.id)}
 								<li>
 									<Row
-										href="/battle/{duel.id}"
+										titleHref="/battle/{duel.id}"
 										title={duel.opponent}
 										subtitle="{duel.mode} clock, {duel.turns ?? 0} turns{duel.matchMode ===
 										'CASUAL_NO_PERKS'
 											? ', no perks'
+											: ''}{duel.bestWord
+											? `, best word ${duel.bestWord} for ${duel.bestWordScore}`
 											: ''}"
 									>
-										<span
-											class={duel.result === 'win' ? 'text-success-light' : 'text-danger-light'}
-										>
-											{duel.result === 'win' ? 'Victory' : 'Defeat'}
-										</span>
-										{#if duel.eloChange !== null}
-											<span class="ml-2 text-ash tabular-nums">
-												{duel.eloChange >= 0 ? `+${duel.eloChange}` : duel.eloChange}
+										<!-- stacked on phones so the duel's details keep their width -->
+										<div class="flex flex-col items-end gap-1 sm:flex-row sm:items-center">
+											<span class="whitespace-nowrap">
+												<span
+													class={duel.result === 'win' ? 'text-success-light' : 'text-danger-light'}
+												>
+													{duel.result === 'win' ? 'Victory' : 'Defeat'}
+												</span>
+												{#if duel.eloChange !== null}
+													<span class="ml-2 text-ash tabular-nums">
+														{duel.eloChange >= 0 ? `+${duel.eloChange}` : duel.eloChange}
+													</span>
+												{:else if duel.matchMode !== undefined && duel.matchMode !== 'RANKED'}
+													<span class="ml-2 text-ash">Casual</span>
+												{/if}
 											</span>
-										{:else if duel.matchMode !== undefined && duel.matchMode !== 'RANKED'}
-											<span class="ml-2 text-ash">Casual</span>
-										{/if}
+											{#if duel.opponentId !== null}
+												<form
+													method="POST"
+													action="?/challenge"
+													use:enhance={submit(`rematch-${duel.id}`)}
+													class="sm:ml-3"
+												>
+													<input type="hidden" name="user_id" value={duel.opponentId} />
+													<input type="hidden" name="time_control_seconds" value={duel.seconds} />
+													<input type="hidden" name="mode" value={duel.matchMode ?? 'CASUAL'} />
+													<Button
+														type="submit"
+														size="sm"
+														variant="secondary"
+														outline
+														loading={pending === `rematch-${duel.id}`}
+														disabled={pending !== null}
+													>
+														Rematch
+													</Button>
+												</form>
+											{/if}
+										</div>
 									</Row>
 								</li>
 							{/each}
@@ -230,7 +304,7 @@
 					<Avatar name={data.me.username} src={data.me.avatarUrl} class="size-16 text-3xl" />
 					<div>
 						<h2 id="you" class="font-display text-2xl">{data.me.username}</h2>
-						<p class="text-ash">Level {data.me.level}</p>
+						<p class="text-ash">Level {data.me.level}, {levelTitle(data.me.level)}</p>
 					</div>
 				</div>
 
@@ -306,6 +380,69 @@
 			</aside>
 
 			<aside aria-labelledby="friends" class="lg:order-3">
+				{#if data.challenges.length > 0}
+					<Frame variant="double-border" class="mb-8">
+						<h2 class="font-display text-xl">
+							{data.challenges.length === 1 ? 'A challenge' : 'Challenges'} for you
+						</h2>
+						<ul class="mt-2 space-y-4">
+							{#each data.challenges as challenge (challenge.notificationId)}
+								<li>
+									<p>
+										<a href="/players/{challenge.fromId}" class="hover:text-accent"
+											>{challenge.from}</a
+										>
+										<span class="text-ash">
+											wants a {clockName(challenge.seconds)} duel{challenge.mode ===
+											'CASUAL_NO_PERKS'
+												? ' without perks'
+												: ''}.
+										</span>
+									</p>
+									<div class="mt-2 flex gap-2">
+										<form
+											method="POST"
+											action="?/join"
+											use:enhance={submit(`accept-${challenge.notificationId}`)}
+										>
+											<input type="hidden" name="invite_code" value={challenge.inviteCode} />
+											<Button
+												type="submit"
+												size="sm"
+												loading={pending === `accept-${challenge.notificationId}`}
+												disabled={pending !== null}
+											>
+												Accept
+											</Button>
+										</form>
+										<form
+											method="POST"
+											action="?/declineChallenge"
+											use:enhance={submit(`decline-${challenge.notificationId}`)}
+										>
+											<input
+												type="hidden"
+												name="notification_id"
+												value={challenge.notificationId}
+											/>
+											<Button
+												type="submit"
+												size="sm"
+												variant="secondary"
+												outline
+												loading={pending === `decline-${challenge.notificationId}`}
+												disabled={pending !== null}
+											>
+												Decline
+											</Button>
+										</form>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</Frame>
+				{/if}
+
 				<h2 id="friends" class="font-display text-2xl">
 					Friends <span class="text-lg text-ash">({onlineFriends} online)</span>
 				</h2>
@@ -320,13 +457,43 @@
 					<ul class="mt-2 divide-y divide-bronze/20">
 						{#each data.friends as friend (friend.id)}
 							<li>
-								<Row href="/players/{friend.id}" title={friend.username}>
+								<Row titleHref="/players/{friend.id}" title={friend.username}>
 									{#snippet lead()}
 										<Avatar name={friend.username} src={friend.avatarUrl} class="size-10 text-xl" />
 									{/snippet}
 									{#snippet subtitle()}
-										<Presence online={friend.online} lastSeen={friend.lastSeen} />
+										{#if friend.inMatch}
+											<span class="text-warning-light italic">
+												In a duel{friend.matchTurn !== null ? `, turn ${friend.matchTurn}` : ''}
+											</span>
+										{:else}
+											<Presence online={friend.online} lastSeen={friend.lastSeen} />
+										{/if}
 									{/snippet}
+									{#if friend.online && !friend.inMatch}
+										<form
+											method="POST"
+											action="?/challenge"
+											use:enhance={submit(`challenge-${friend.id}`)}
+										>
+											<input type="hidden" name="user_id" value={friend.id} />
+											<input type="hidden" name="time_control_seconds" value={seconds} />
+											<input
+												type="hidden"
+												name="mode"
+												value={privateWithPerks ? 'CASUAL' : 'CASUAL_NO_PERKS'}
+											/>
+											<Button
+												type="submit"
+												size="sm"
+												outline
+												loading={pending === `challenge-${friend.id}`}
+												disabled={pending !== null}
+											>
+												Challenge
+											</Button>
+										</form>
+									{/if}
 								</Row>
 							</li>
 						{/each}

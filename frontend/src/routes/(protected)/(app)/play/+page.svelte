@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import ChallengeList from '#lib/components/play/ChallengeList.svelte';
 	import FriendsPanel from '#lib/components/play/FriendsPanel.svelte';
 	import LastDuels from '#lib/components/play/LastDuels.svelte';
@@ -14,6 +15,14 @@
 
 	let { data, form } = $props();
 	let pending = $state<string | null>(null);
+
+	// players online and typical waits are not pushed, so reload them now and then
+	$effect(() => {
+		const interval = setInterval(() => {
+			if (pending === null) invalidateAll();
+		}, 15000);
+		return () => clearInterval(interval);
+	});
 
 	const modes: { value: MatchMode; label: string; about: string }[] = [
 		{ value: 'RANKED', label: 'Ranked', about: 'Perks in play, and your Elo moves.' },

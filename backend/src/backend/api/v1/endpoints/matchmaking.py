@@ -63,7 +63,9 @@ async def join_queue(
     redis: Redis = Depends(get_redis),
 ):
     """
-    Join the matchmaking pool for the selected time control (60s, 180s, 300s).
+    Join the matchmaking pool for one mode and time control: players are only
+    paired with others in the same queue. Ranked pairs players within 200 Elo;
+    casual pairs anyone.
     """
     # 1. Ensure user is not currently in an active or waiting match in DB
     match_repo = MatchRepository(db)
@@ -80,6 +82,7 @@ async def join_queue(
         user_id_str,
         payload.time_control_seconds,
         await UserStatsRepository(db).get_rating(current_user.id),
+        payload.mode.value,
     )
 
     return QueueTicketResponse(**ticket)
@@ -138,6 +141,7 @@ async def get_queue_status(
             ticket_id=str(uuid.UUID(bytes=active_match.id)),
             user_id=user_id_str,
             time_control_seconds=active_match.time_control_seconds,
+            mode=active_match.mode,
             elo=await UserStatsRepository(db).get_rating(current_user.id),
             status=status_val,
             queued_at=active_match.created_at,
@@ -175,6 +179,7 @@ async def create_private_match_lobby(
     match = await match_repo.create_custom_match(
         creator_id_bytes=current_user.id,
         time_control_seconds=payload.time_control_seconds,
+        mode=payload.mode,
     )
 
     return CustomMatchResponse(
@@ -182,6 +187,7 @@ async def create_private_match_lobby(
         invite_code=match.invite_code,
         status=MatchStatusEnum.WAITING,
         time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
         is_private=match.invite_code is not None,
         creator=MatchPlayerResponse(
             id=user_id_to_string(current_user.id),
@@ -232,6 +238,7 @@ async def join_custom_match(
         invite_code=match.invite_code,
         status=MatchStatusEnum(match.status.value),
         time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
         is_private=match.invite_code is not None,
         creator=MatchPlayerResponse(
             id=user_id_to_string(match.player1_id),
@@ -291,6 +298,7 @@ async def get_match_details(
         invite_code=match.invite_code if match.player1_id == current_user.id else None,
         status=MatchStatusEnum(match.status.value),
         time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
         player1=player1_resp,
         player2=player2_resp,
         winner_id=user_id_to_string(match.winner_id) if match.winner_id else None,
@@ -483,6 +491,7 @@ async def _result(db: AsyncSession, match: Match, me: bytes) -> MatchResultRespo
         total_turns=match.total_turns or 0,
         duration_seconds=match.duration_seconds or 0,
         time_control_seconds=match.time_control_seconds,
+        mode=match.mode,
         you=side(seat),
         opponent=side(1 - seat),
         word_of_the_duel=word,

@@ -70,3 +70,6 @@ class Match:
     names: tuple[str, str] = ("Player 1", "Player 2")
     log: list[str] = field(default_factory=list)  # what happened, ready to show
     next_perk_id: int = 1
+    # False in casual without perks: no perks in hand, no drafts, and a deck of
+    # damage glyphs only
+    perks: bool = True

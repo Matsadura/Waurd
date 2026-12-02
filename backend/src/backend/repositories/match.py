@@ -9,7 +9,13 @@ from backend.core.exceptions import (
     ForbiddenException,
 )
 from backend.core.identifiers import user_id_to_bytes
-from backend.models.match import Match, MatchCast, MatchEndReason, MatchStatus
+from backend.models.match import (
+    Match,
+    MatchCast,
+    MatchEndReason,
+    MatchMode,
+    MatchStatus,
+)
 from backend.repositories.base import BaseRepository
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,6 +79,7 @@ class MatchRepository(BaseRepository[Match]):
         self,
         creator_id_bytes: bytes,
         time_control_seconds: int,
+        mode: MatchMode = MatchMode.CASUAL,
     ) -> Match:
         """Creates a custom match lobby with an optional 6-character room code."""
         alphabet = string.ascii_uppercase + string.digits
@@ -85,6 +92,7 @@ class MatchRepository(BaseRepository[Match]):
             status=MatchStatus.WAITING,
             time_control_seconds=time_control_seconds,
             invite_code=invite_code,
+            mode=mode,
         )
         self.session.add(match)
         await self.session.flush()
@@ -159,6 +167,7 @@ class MatchRepository(BaseRepository[Match]):
         player1_id_str: str,
         player2_id_str: str,
         time_control_seconds: int,
+        mode: MatchMode = MatchMode.RANKED,
     ) -> Match:
         """Persists a newly paired PVP match to MySQL using BINARY(16) UUID bytes."""
         match = Match(
@@ -167,6 +176,7 @@ class MatchRepository(BaseRepository[Match]):
             player2_id=user_id_to_bytes(player2_id_str),
             status=MatchStatus.ACTIVE,
             time_control_seconds=time_control_seconds,
+            mode=mode,
             started_at=func.now(),
         )
         self.session.add(match)

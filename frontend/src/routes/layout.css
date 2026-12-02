@@ -350,7 +350,8 @@
 
 @theme {
 	--color-arena-yallow-100: #fff1c3;
-	--color-card-skill: #063528;
+	--color-glyph-skill: #063528;
+	--color-glyph-power: #063528;
 	--font-kreon: 'Kreon';
 	--animate-ready-pulse: pulse 1.4s ease-in-out infinite;
 

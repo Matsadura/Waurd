@@ -1,54 +1,124 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import type { SVGAttributes } from 'svelte/elements';
 	import { FEEL } from '#lib/utils/arena.svelte.ts';
-	import horse from '#lib/assets/horse.png';
+	import type { GlyphEffectType, ServerGlyph } from '#lib/utils/battleSocket.svelte.ts';
+	import ShardSwordIcon from '~icons/game-icons/pointy-sword';
+	import ShieldReflect from '~icons/game-icons/shield-reflect';
+	import BrokenHeartIcon from '~icons/game-icons/broken-heart';
+	import ShatteredSwordIcon from '~icons/game-icons/armor-downgrade';
+	import HealthNormal from '~icons/game-icons/health-normal';
 
-	let {
-		letter = 'F*'
-	}: {
-		letter: string;
-	} = $props();
+	type IconComponent = Component<SVGAttributes<SVGSVGElement>>;
+
+	type EffectConfig = {
+		before: string;
+		after: string;
+		icon: IconComponent;
+		color: string;
+	};
+
+	const EFFECT_CONFIG: Record<GlyphEffectType, EffectConfig> = {
+		damage: {
+			before: 'Deal ',
+			after: ' damage.',
+			icon: ShardSwordIcon,
+			color: 'text-red-500'
+		},
+		heal: {
+			before: 'Heal ',
+			after: ' HP.',
+			icon: HealthNormal,
+			color: 'text-green-300'
+		},
+		defense: {
+			before: 'Gain ',
+			after: ' defense.',
+			icon: ShieldReflect,
+			color: 'text-blue-300'
+		},
+		vulnerable: {
+			before: 'Apply ',
+			after: ' Vulnerable.',
+			icon: BrokenHeartIcon,
+			color: 'text-pink-500'
+		},
+		weak: {
+			before: 'Apply ',
+			after: ' Weak.',
+			icon: ShatteredSwordIcon,
+			color: 'text-yellow-400'
+		}
+	};
+
+	let { glyph }: { glyph: ServerGlyph } = $props();
+
+	const effect = $derived(EFFECT_CONFIG[glyph.effect_type]);
 </script>
 
 <!-- Doesn't make any sense to use the tailwind crap here, 
      cause all the units are ralative to the container size 
 	 something apperntly tailwnid never planed to support? 
 	 look up maybe I am wrong? -->
-<article class="card rounded" style:aspect-ratio={FEEL.glyphAspectRatio}>
-	<div class="card__frame rounded">
+<article class="card rounded-sm" data-type={glyph.type} style:aspect-ratio={FEEL.glyphAspectRatio}>
+	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
-				<span class="card__rank">{letter}</span>
-				<span class="card__type">SKILL</span>
+				<span class="card__rank relative"
+					>{glyph.letter}
+					<b
+						class="absolute top-[12cqi] left-[16cqi] font-body text-[12cqi] text-warning-light tabular-nums"
+						>{glyph.effect_value}</b
+					>
+				</span>
+				<span class="card__type">{glyph.type.toUpperCase()}</span>
 			</div>
-			<!-- <img src={horse} alt="knight icon" class="card__icon" /> -->
-			<p class="card__icon">⚔</p>
+			<div class="card__icon">
+				<effect.icon class={effect.color} aria-hidden="true" />
+			</div>
 		</header>
 
-		<main class="card__body">{letter}</main>
+		<main class="card__body">{glyph.letter}</main>
 
 		<footer class="card__footer">
-			<p class="card__description">Heal <b class="text-red-300">90</b> HP.</p>
-			<p class="card__modifier"><b class="font-bold text-green-400">x5</b> if at end of word.</p>
+			<p class="card__description">
+				{effect.before}<b class="text-warning-light">{glyph.effect_value}</b>{effect.after}
+			</p>
 		</footer>
 	</div>
 </article>
 
 <style>
 	.card {
-		--card-bg: #063528;
-		--card-text: #fff1c3;
-		--card-subtext: #fee2e2;
-		--card-border: #fff1c3;
-		--card-bg: #063528;
+		/* The only color you set. Everything below is derived from it. */
+		--card-color: white;
+		--card-color: var(--color-stone-500);
 
+		--card-frame: var(--card-color);
+		--card-outer-border: color-mix(in oklab, var(--card-color) 40%, black);
+		--card-bg: color-mix(in oklab, var(--card-color) 40%, black);
+		--card-glow: color-mix(in oklab, var(--card-color) 20%, transparent); /* inner shadow */
+		/*--card-accent: color-mix(in oklab, var(--card-color) 60%, white); */ /* Icons color */
+		--card-text: color-mix(in oklab, var(--card-color) 10%, white); /* Text color */
+
+		--card-accent: var(--color-green-500);
 		container-type: inline-size;
 		width: 100%;
-		padding: 0.4cqi;
+		padding: 0.3cqi;
 		background-color: var(--card-bg);
 		color: var(--card-text);
-		font-family: 'Kreon', serif;
-		border: 1px solid var(--color-green-800);
+		font-family: var(--font-body);
+		border: 1px solid var(--card-outer-border);
 		user-select: none;
+	}
+
+	/* Variants now only override one variable */
+	.card[data-type='power'] {
+		--card-frame: var(--color-success-light);
+	}
+
+	.card[data-type='skill'] {
+		--card-frame: var(--color-info-light);
 	}
 
 	.card__frame {
@@ -56,11 +126,9 @@
 		height: 100%;
 		flex-direction: column;
 		justify-content: space-between;
-		border: 2cqi solid var(--card-border);
+		border: 1.4cqi solid var(--card-frame);
 		padding: 2.5cqi;
-		box-shadow:
-			rgba(212, 206, 152, 0.25) 0px 6px 12px -2px,
-			rgba(194, 193, 128, 0.3) 0px 3px 7px -3px;
+		box-shadow: inset 0 0 10cqi var(--card-glow);
 	}
 
 	.card__header {
@@ -76,25 +144,27 @@
 	}
 
 	.card__rank {
+		font-family: var(--font-display);
 		font-size: 20cqi;
 	}
 
 	.card__type {
-		font-size: 12cqi;
+		font-size: 11cqi;
+		letter-spacing: 0.08em;
+		color: var(--card-text);
 	}
 
 	.card__icon {
-		/* margin-top: 1cqi; */
-		/* width: 16cqi; */
-		font-size: 20cqi;
-		line-height: 0.9;
+		font-size: 12cqi;
 		text-align: start;
-		/* margin-left: 1cqi; */
+		padding-left: 3cqi;
+		margin-top: 3cqi;
 	}
 
 	.card__body {
+		font-family: var(--font-display);
 		text-align: center;
-		font-size: 50cqi;
+		font-size: 52cqi;
 		line-height: 1;
 	}
 
@@ -106,18 +176,11 @@
 		justify-content: center;
 		text-align: center;
 		line-height: 1.25;
-		min-height: 50cqi;
+		min-height: 46cqi;
 	}
 
 	.card__description {
-		font-size: 9cqi;
-		margin-bottom: 8cqi;
-	}
-
-	.card__modifier {
-		margin-top: 2cqi;
-		font-size: 8cqi;
-		color: var(--card-subtext);
+		font-size: 11cqi;
 		margin-bottom: 6cqi;
 	}
 </style>

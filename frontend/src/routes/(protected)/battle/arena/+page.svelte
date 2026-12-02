@@ -1,4 +1,4 @@
-<script lang="ts">
+<!-- <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Frame from '#lib/components/ui/Frame.svelte';
@@ -27,4 +27,4 @@
 			</Button>
 		</form>
 	</Frame>
-</div>
+</div> -->

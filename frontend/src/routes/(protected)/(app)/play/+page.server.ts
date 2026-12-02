@@ -1,70 +1,29 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
-import type { Actions, PageServerLoad } from './$types';
-
-async function errorText(res: Response): Promise<string> {
-	const text = await res.text();
-	let message = `Request failed (HTTP ${res.status})`;
-
-	if (text) {
-		try {
-			const body = JSON.parse(text);
-			if (typeof body?.detail === 'string') {
-				message = body.detail;
-			}
-		} catch {
-			message = text;
-		}
-	}
-
-	return message;
-}
-
-export const load: PageServerLoad = async ({ fetch }) => {
-	const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/status`);
-	let statusError: string | null = null;
-
-	if (res.ok) {
-		const ticket = await res.json();
-
-		if (ticket.status === 'QUEUED' || ticket.status === 'CLAIMING') {
-			redirect(302, '/play/online');
-		} else if (ticket.status === 'WAITING') {
-			redirect(302, '/play/friend');
-		} else if (
-			(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
-			ticket.matched_match_id
-		) {
-			redirect(302, '/battle/arena');
-		}
-	} else if (res.status !== 404) {
-		statusError = await errorText(res);
-	}
-
-	return { statusError };
-};
+import { errorMessage, serverAPIFetch } from '#lib/server/api.ts';
+import {
+	routeForLobbyMatch,
+	routeForTicket,
+	type MatchmakingTicket,
+	type MatchStatus
+} from '#lib/utils/matchmaking.ts';
+import type { Actions } from './$types';
 
 export const actions: Actions = {
 	queue: async ({ request, fetch }) => {
 		const formData = await request.formData();
 		const seconds = Number(formData.get('time_control_seconds') ?? 300);
 
-		const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/queue`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ time_control_seconds: seconds })
+		const res = await serverAPIFetch(fetch, 'POST', '/matchmaking/queue', {
+			time_control_seconds: seconds
 		});
 
 		if (!res.ok) {
-			return fail(res.status, { error: await errorText(res) });
+			return fail(res.status, {
+				error: await errorMessage(res, `Could not join queue (HTTP ${res.status}).`)
+			});
 		} else {
-			const ticket = await res.json();
-
-			if (ticket.matched_match_id) {
-				redirect(303, '/battle/arena');
-			} else {
-				redirect(303, '/play/online');
-			}
+			const ticket = (await res.json()) as MatchmakingTicket;
+			redirect(303, routeForTicket(ticket));
 		}
 	},
 
@@ -72,14 +31,14 @@ export const actions: Actions = {
 		const formData = await request.formData();
 		const seconds = Number(formData.get('time_control_seconds') ?? 300);
 
-		const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/custom`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ time_control_seconds: seconds })
+		const res = await serverAPIFetch(fetch, 'POST', '/matchmaking/matches/custom', {
+			time_control_seconds: seconds
 		});
 
 		if (!res.ok) {
-			return fail(res.status, { error: await errorText(res) });
+			return fail(res.status, {
+				error: await errorMessage(res, `Could not create private game (HTTP ${res.status}).`)
+			});
 		} else {
 			redirect(303, '/play/friend');
 		}
@@ -91,22 +50,17 @@ export const actions: Actions = {
 			.trim()
 			.toUpperCase();
 
-		const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/join`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ invite_code: code })
+		const res = await serverAPIFetch(fetch, 'POST', '/matchmaking/matches/join', {
+			invite_code: code
 		});
 
 		if (!res.ok) {
-			return fail(res.status, { error: 'Join code: ' + (await errorText(res)) });
+			return fail(res.status, {
+				error: 'Join code: ' + (await errorMessage(res, `Could not join game (HTTP ${res.status}).`))
+			});
 		} else {
-			const match = await res.json();
-
-			if (match.id) {
-				redirect(303, '/battle/arena');
-			} else {
-				redirect(303, '/play');
-			}
+			const match = (await res.json()) as { id: string; status: MatchStatus };
+			redirect(303, routeForLobbyMatch(match));
 		}
 	}
 };

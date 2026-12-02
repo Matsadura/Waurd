@@ -1,35 +1,25 @@
-import { fail, redirect } from '@sveltejs/kit';
-import { PUBLIC_BACKEND_URL } from '$app/env/public';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { errorMessage, serverAPIFetch } from '#lib/server/api.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ fetch }) => {
-	const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/status`);
+export const load: PageServerLoad = async ({ fetch, parent }) => {
+	const { ticket } = await parent();
 
-	if (!res.ok) {
+	if (ticket === null) {
 		redirect(302, '/play');
 	} else {
-		const ticket = await res.json();
+		const matchId = ticket.matched_match_id ?? ticket.ticket_id;
+		const matchRes = await serverAPIFetch(fetch, 'GET', `/matchmaking/matches/${matchId}`);
 
-		if (ticket.status === 'QUEUED' || ticket.status === 'CLAIMING') {
-			redirect(302, '/play/online');
-		} else if (
-			(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
-			ticket.matched_match_id
-		) {
-			redirect(302, '/battle/arena');
-		} else if (ticket.status !== 'WAITING') {
+		if (matchRes.status === 404) {
 			redirect(302, '/play');
-		} else {
-			const matchRes = await fetch(
-				`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/${ticket.ticket_id}`
+		} else if (!matchRes.ok) {
+			error(
+				matchRes.status,
+				await errorMessage(matchRes, `Could not load private game (HTTP ${matchRes.status}).`)
 			);
-
-			if (!matchRes.ok) {
-				redirect(302, '/play');
-			} else {
-				const match = await matchRes.json();
-				return { match };
-			}
+		} else {
+			return { match: await matchRes.json() };
 		}
 	}
 };
@@ -39,12 +29,12 @@ export const actions: Actions = {
 		const formData = await request.formData();
 		const matchId = String(formData.get('match_id') ?? '');
 
-		const res = await fetch(`${PUBLIC_BACKEND_URL}/api/v1/matchmaking/matches/${matchId}`, {
-			method: 'DELETE'
-		});
+		const res = await serverAPIFetch(fetch, 'DELETE', `/matchmaking/matches/${matchId}`);
 
 		if (!res.ok && res.status !== 404) {
-			return fail(res.status, { error: `Could not cancel game (HTTP ${res.status}).` });
+			return fail(res.status, {
+				error: await errorMessage(res, `Could not cancel game (HTTP ${res.status}).`)
+			});
 		} else {
 			redirect(303, '/play');
 		}

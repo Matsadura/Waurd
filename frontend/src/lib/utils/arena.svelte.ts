@@ -1,9 +1,7 @@
 import { getContext, setContext } from 'svelte';
-import { Player } from './Player.svelte';
+import { BattleSocket, type HandGlyph, type ServerGlyph } from './battleSocket.svelte';
 
-export type Glyph = { id: string; letter: string };
 type ElementList = (HTMLElement | undefined)[];
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export const FEEL = {
 	CardWidth: 'w-[18%] md:w-[11%] lg:w-[9%]',
@@ -23,23 +21,17 @@ export type activeView = 'slots' | 'perks' | 'draw' | 'discard';
 export type WordSubmitPhase = 'idle' | 'checking' | 'invalid' | 'valid';
 
 export class Arena {
-	#clock: ReturnType<typeof setInterval> | undefined;
 	readonly slotCount = 8;
 
+	battle = new BattleSocket();
+
 	/* My glyphs and perks */
-	glyphs = $state<Record<string, Glyph>>(
-		Object.fromEntries(
-			[...'ABCDEFYGHIGKL', 'ER'].map((letter, i) => [`g${i}`, { id: `g${i}`, letter }])
-		)
-	);
-	drawPile = $state<Record<string, Glyph>>(
-		Object.fromEntries([...'ABCDEFYGHIJ!L'].map((letter, i) => [`g${i}`, { id: `g${i}`, letter }]))
-	);
-	discardPile = $state<Record<string, Glyph>>(
-		Object.fromEntries([...'ABCDEFYGHIJ!L'].map((letter, i) => [`g${i}`, { id: `g${i}`, letter }]))
-	);
-	slots = $state<(string | null)[]>(Array(this.slotCount).fill(null));
-	hand = $derived(Object.keys(this.glyphs).filter((g) => !this.slots.includes(g)));
+	glyphs = $derived<HandGlyph[]>(this.battle.state?.you.hand ?? []);
+	drawPile = $derived<ServerGlyph[]>(this.battle.state?.you.draw_pile ?? []);
+	discardPile = $derived<ServerGlyph[]>(this.battle.state?.you.discard_pile ?? []);
+	draft = $derived(this.battle.state?.you.draft ?? null);
+	slots = $state<(number | null)[]>(Array(this.slotCount).fill(null));
+	hand = $derived<HandGlyph[]>(this.glyphs.filter((g) => !this.slots.includes(g.position)));
 
 	overIndex = $state(-1); // index of the thing the glyph is over in current time (For now can be perk or word slot)
 
@@ -51,96 +43,112 @@ export class Arena {
 	currentView: activeView = $state('slots');
 	phase: WordSubmitPhase = $state('idle');
 
-	/* Players states */
-	me = new Player({
-		name: '13s1ing_1s_3v3r37hing',
-		avatar: 'https://avatars.githubusercontent.com/u/104344010',
-		maxHp: 100,
-		hp: 98,
-		timeLeft: 65,
-		effects: [
-			{ name: 'attack', amount: 5 },
-			{ name: 'defense', amount: 5 }
-		],
-		label: 'You'
-	});
-	opponent = new Player({ name: 'World', maxHp: 100, timeLeft: 650, label: 'Opponent' });
-
-	/* Game engine */
-	turn = $state<'me' | 'opponent'>('opponent');
-	constructor() {
-		$effect(() => {
-			this.continuePlayerClock();
-			this.showTurnBanner();
-			return () => this.clearClock();
-		});
-	}
-	turnBanner = $state(false);
-	#bannerTimer: ReturnType<typeof setTimeout> | undefined;
-
-	showTurnBanner(ms = 800) {
-		clearTimeout(this.#bannerTimer);
-		this.turnBanner = true;
-		this.#bannerTimer = setTimeout(() => (this.turnBanner = false), ms);
-	}
-
-	clearClock() {
-		clearInterval(this.#clock);
-		this.#clock = undefined;
-	}
-
-	continuePlayerClock() {
-		this.clearClock();
-		console.log('Hello world');
-		this.#clock = setInterval(() => {
-			const activePlayer = this[this.turn];
-			activePlayer.timeLeft--;
-			if (activePlayer.timeLeft < 0) {
-				activePlayer.timeLeft = 69;
-			}
-		}, 1000);
-	}
-
-	async playWrongErrorAnimatino() {}
-
-	constructSlotWord() {
-		let word: string = '';
-		this.slots.forEach((id) => {
-			if (id) word += this.glyph(id).letter;
-		});
-		return word;
-	}
-
-	async playSubmitAnimation() {
-		const count = this.slots.filter(Boolean).length;
-		if (this.phase !== 'idle') return;
-
-		// const r = await fetch(`http://localhost:8001/check?word=${this.constructSlotWord()}`).catch(
-		// 	console.log
-		// );
-		// await new Promise((r) => setTimeout(r, FEEL.bounceDuration + (count - 1) * FEEL.bounceStagger));
-		// this.isBouncing = false;
-
-		// const json = await r?.json();
-
-		// console.log(json);'
-		this.phase = 'checking';
-		await sleep(1000);
-		if (Math.random() > 0.5) {
-			// if (false) {
-			this.phase = 'valid';
+	/* Turn & clocks */
+	turnNumber = $derived(this.battle.state?.turn ?? 0);
+	turn = $derived.by<'me' | 'opponent' | null>(() => {
+		if (this.battle.state === null ||
+			this.battle.state.turn === 0 ||
+			this.battle.state.winner !== null ||
+			this.battle.aborted) {
+			return null;
 		} else {
-			this.phase = 'invalid';
+			return this.battle.state.your_turn ? 'me' : 'opponent';
 		}
-		await sleep(300);
-		this.phase = 'idle';
+	}
+	);
+	myTime = $derived(this.battle.state?.time_left?.you ?? 0);
+	opponentTime = $derived(this.battle.state?.time_left?.opponent ?? 0);
+
+	constructor() {
+		// NOTE(Ali): This effects responsible for the countdown timer
+		$effect(() => {
+			if (this.turn !== null) {
+				const interval = setInterval(() => {
+					if (this.turn === 'me' && this.myTime > 0) {
+						this.myTime = Math.max(0, this.myTime - 1);
+					} else if (this.turn === 'opponent' && this.opponentTime > 0) {
+						this.opponentTime = Math.max(0, this.opponentTime - 1);
+					}
+				}, 1000);
+
+				return () => {
+					clearInterval(interval);
+				};
+			}
+		});
+
+		// Reset placed slots and submit phase whenever a new turn starts
+		$effect(() => {
+			this.turnNumber;
+			this.turn;
+			this.slots = Array(this.slotCount).fill(null);
+			this.phase = 'idle';
+		});
+
+		// Temporary: auto-pick the first offered perk
+		$effect(() => {
+			if (
+				this.turn === 'me' &&
+				this.draft !== null &&
+				this.battle.status === 'connected' &&
+				this.battle.error === null
+			) {
+				const firstPerk = this.draft.options[0];
+				const perkIds = firstPerk !== undefined ? [firstPerk.perk_id] : [];
+				this.battle.send({ type: 'SELECT_PERKS', perk_ids: perkIds });
+			}
+		});
+
+		// Shake slots when the server rejects an action
+		$effect(() => {
+			if (this.battle.error !== null) {
+				this.phase = 'invalid';
+				const timer = setTimeout(() => {
+					this.phase = 'idle';
+				}, 350);
+
+				return () => {
+					clearTimeout(timer);
+				};
+			}
+		});
+	}
+
+	castWord() {
+		const positions = this.slots.filter((position): position is number => position !== null);
+
+		if (this.turn !== 'me') {
+			this.battle.error = "It's not your turn.";
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot cast word: not connected.';
+		} else if (positions.length === 0) {
+			this.battle.error = 'Place at least one glyph to cast a word.';
+		} else if (this.phase === 'idle') {
+			this.phase = 'checking';
+			this.battle.error = null;
+			this.battle.send({ type: 'CAST_WORD', positions });
+		}
+	}
+
+	passTurn() {
+		if (this.turn !== 'me') {
+			this.battle.error = "It's not your turn.";
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot pass turn: not connected.';
+		} else if (this.phase === 'idle') {
+			this.phase = 'checking';
+			this.battle.error = null;
+			this.battle.send({ type: 'PASS_TURN' });
+		}
 	}
 
 	#register(list: ElementList, i: number) {
 		return (el: HTMLElement) => {
 			list[i] = el;
 			return () => {
-				if (list[i] === el) list[i] = undefined;
+				if (list[i] === el) {
+					list[i] = undefined;
+				}
 			};
 		};
 	}
@@ -159,44 +167,46 @@ export class Arena {
 	}
 
 	/**
-	 * Returns the data of a glyph using its id
+	 * Returns the data of a glyph in hand using its position
 	 */
-	glyph(id: string): Glyph {
-		const glyph = this.glyphs[id];
-		if (!glyph) {
-			throw new Error(`Unknown glyph: ${id}`);
-		}
-		return this.glyphs[id];
+	glyph(position: number): HandGlyph | undefined {
+		return this.glyphs.find((g) => g.position === position);
 	}
 
 	/**
 	 * Put glyph at @slot index
 	 */
-	place(id: string, slot: number) {
-		if (slot < 0 || slot >= this.slotCount) return;
-		this.remove(id);
-		this.slots[slot] = id;
+	place(position: number, slot: number) {
+		if (slot >= 0 && slot < this.slotCount) {
+			this.remove(position);
+			this.slots[slot] = position;
+			this.battle.error = null;
+		}
 	}
 
 	/**
 	 * Remove Glyph from slot
 	 */
-	remove(id: string) {
-		const i = this.slots.indexOf(id);
+	remove(position: number) {
+		const i = this.slots.indexOf(position);
 		if (i >= 0) {
 			this.slots[i] = null;
+			this.battle.error = null;
 		}
 	}
 
 	/**
 	 * Use when a glyph is clicked on
 	 */
-	toggle(id: string) {
+	toggle(position: number) {
 		if (this.currentView === 'slots') {
-			if (this.slots.includes(id)) {
-				this.remove(id);
+			if (this.slots.includes(position)) {
+				this.remove(position);
 			} else {
-				this.place(id, this.slots.indexOf(null));
+				const emptySlot = this.slots.indexOf(null);
+				if (emptySlot >= 0) {
+					this.place(position, emptySlot);
+				}
 			}
 		}
 	}
@@ -211,23 +221,27 @@ export class Arena {
 		let bestDist = Infinity;
 
 		elements.forEach((el, i) => {
-			if (!el) return;
-			const r = el.getBoundingClientRect();
-			const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-			if (d < r.height * 0.9 && d < bestDist) [best, bestDist] = [i, d];
+			if (el) {
+				const r = el.getBoundingClientRect();
+				const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+				if (d < r.height * 0.9 && d < bestDist) {
+					best = i;
+					bestDist = d;
+				}
+			}
 		});
 		this.overIndex = best;
 	}
 
 	/**
-	 * Should be called when the glyph is dropeed, for example canceling while dragging
+	 * Should be called when the glyph is dropped, for example canceling while dragging
 	 */
-	drop(id: string) {
+	drop(position: number) {
 		if (this.currentView === 'slots') {
 			if (this.overIndex >= 0) {
-				this.place(id, this.overIndex);
+				this.place(position, this.overIndex);
 			} else {
-				this.remove(id);
+				this.remove(position);
 			}
 		} else if (this.currentView === 'perks') {
 			console.log('You used perks number', this.overIndex);
@@ -238,11 +252,6 @@ export class Arena {
 	showPerksView() {
 		this.currentView = 'perks';
 		this.slots.fill(null);
-	}
-
-	changeToNextPlayerTurn() {
-		this.turn = this.turn === 'me' ? 'opponent' : 'me';
-		this.showTurnBanner();
 	}
 
 	setCurrentView(view: activeView) {

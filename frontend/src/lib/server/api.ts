@@ -72,3 +72,25 @@ export function forwardCookies(
 
 	return true;
 }
+
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export async function serverAPIFetch(
+	fetch: typeof globalThis.fetch,
+	method: HttpMethod,
+	path: string,
+	body?: object
+) {
+	const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+	const headers: Record<string, string> = {};
+
+	if (body !== undefined) {
+		headers['Content-Type'] = 'application/json';
+	}
+
+	return fetch(`${BACKEND_URL}/api/v1${normalizedPath}`, {
+		method,
+		headers,
+		body: body !== undefined ? JSON.stringify(body) : undefined
+	});
+}

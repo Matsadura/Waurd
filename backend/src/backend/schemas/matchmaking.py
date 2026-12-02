@@ -121,6 +121,10 @@ class MatchDetailResponse(BaseModel):
     end_reason: str | None = None
     player1_final_hp: int | None = None
     player2_final_hp: int | None = None
+    player1_elo_before: int | None = None
+    player1_elo_after: int | None = None
+    player2_elo_before: int | None = None
+    player2_elo_after: int | None = None
     total_turns: int = 0
     duration_seconds: int = 0
     started_at: datetime | None = None

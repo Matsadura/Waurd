@@ -5,6 +5,7 @@
 	import Frame from '#lib/components/ui/Frame.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
 	import { APIFetch } from '#lib/utils/APIFetch.js';
+	import { routeForLobbyMatch, type MatchStatus } from '#lib/utils/matchmaking.ts';
 	import Spinner from '#lib/components/ui/Spinner.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 
@@ -23,12 +24,11 @@
 						await goto('/play');
 					} else {
 						pollError = '';
-						const match = await res.json();
+						const match = (await res.json()) as { id: string; status: MatchStatus };
+						const target = routeForLobbyMatch(match);
 
-						if (match.status === 'ACTIVE') {
-							await goto('/battle/arena');
-						} else if (match.status !== 'WAITING') {
-							await goto('/play');
+						if (target !== '/play/friend') {
+							await goto(target);
 						}
 					}
 				}

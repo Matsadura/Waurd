@@ -7,6 +7,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Spinner from '#lib/components/ui/Spinner.svelte';
 	import { APIFetch } from '#lib/utils/APIFetch.js';
+	import { routeForTicket, type MatchmakingTicket } from '#lib/utils/matchmaking.ts';
 
 	let { data, form } = $props();
 	let pollError = $state('');
@@ -25,15 +26,11 @@
 						pollError = `Connection issue (HTTP ${res.status})`;
 					} else {
 						pollError = '';
-						const ticket = await res.json();
+						const ticket = (await res.json()) as MatchmakingTicket;
+						const target = routeForTicket(ticket);
 
-						if (
-							(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
-							ticket.matched_match_id
-						) {
-							await goto('/battle/arena');
-						} else if (ticket.status === 'WAITING') {
-							await goto('/play/friend');
+						if (target !== '/play/online') {
+							await goto(target);
 						}
 					}
 				}

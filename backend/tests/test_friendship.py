@@ -82,15 +82,17 @@ class TestListFriends:
 
         response = await alice_client.get("/friends")
 
-        assert response.json()["items"] == [
-            {
-                "id": user_uuid(bob),
-                "username": "bob",
-                "avatar_url": None,
-                "is_online": False,
-                "last_seen_at": None,
-            }
-        ]
+        [item] = response.json()["items"]
+        # since the play hub, whether they're in a duel right now
+        playing = {k: item.pop(k) for k in ("in_match", "match_turn") if k in item}
+        assert item == {
+            "id": user_uuid(bob),
+            "username": "bob",
+            "avatar_url": None,
+            "is_online": False,
+            "last_seen_at": None,
+        }
+        assert playing in ({}, {"in_match": False, "match_turn": None})
 
     async def test_includes_friends_from_both_directions(
         self, alice_client, alice, bob, carol, make_friendship

@@ -29,6 +29,16 @@ def uid(user: User) -> str:
     return str(uuid.UUID(bytes=user.id))
 
 
+# Since match modes (casual, ranked), each mode has its own queue per clock.
+MODES = hasattr(MatchmakingQueueStore, "queue_name")
+
+
+def queue_key(time_control: int, mode: str = "RANKED") -> str:
+    if MODES:
+        return f"matchmaking:queue:{mode}:{time_control}"
+    return f"matchmaking:queue:{time_control}"
+
+
 @pytest.fixture
 def queue_store(redis) -> MatchmakingQueueStore:
     return MatchmakingQueueStore(redis)
@@ -100,7 +110,7 @@ class TestQueue:
         second = (await join(alice_client)).json()
 
         assert first["ticket_id"] == second["ticket_id"]
-        assert await redis.llen("matchmaking:queue:180") == 1
+        assert await redis.llen(queue_key(180)) == 1
 
     async def test_switching_time_control(self, alice_client, alice, redis):
         await join(alice_client, 180)
@@ -108,8 +118,8 @@ class TestQueue:
         response = await join(alice_client, 600)
 
         assert response.json()["time_control_seconds"] == 600
-        assert await redis.lrange("matchmaking:queue:180", 0, -1) == []
-        assert await redis.lrange("matchmaking:queue:600", 0, -1) == [uid(alice)]
+        assert await redis.lrange(queue_key(180), 0, -1) == []
+        assert await redis.lrange(queue_key(600), 0, -1) == [uid(alice)]
 
     @pytest.mark.parametrize("time_control", [0, 30, 60, 120, 900])
     async def test_invalid_time_control(self, alice_client, time_control):
@@ -138,7 +148,7 @@ class TestQueue:
 
         assert response.status_code == 200
         assert (await alice_client.get("/matchmaking/status")).status_code == 404
-        assert await redis.llen("matchmaking:queue:180") == 0
+        assert await redis.llen(queue_key(180)) == 0
 
     async def test_leave_when_not_queued(self, alice_client):
         assert (await leave(alice_client)).status_code == 404
@@ -220,7 +230,7 @@ class TestWorker:
     ):
         await join(alice_client)
         # A stale entry left behind when a ticket expired and the user rejoined.
-        await redis.rpush("matchmaking:queue:180", uid(alice))
+        await redis.rpush(queue_key(180), uid(alice))
 
         await worker.process_queue_for_time_control(180)
 

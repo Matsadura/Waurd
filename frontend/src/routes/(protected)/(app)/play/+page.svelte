@@ -115,9 +115,13 @@
 			</div>
 		{/each}
 
-		<div class="grid items-start gap-10 lg:grid-cols-[17rem_1fr_19rem]">
-			<!-- On phones the duel comes first, then you, then your friends -->
-			<section aria-labelledby="arena" class="lg:order-2">
+		<div
+			class="grid items-start gap-10 lg:grid-cols-[1fr_18rem] lg:grid-rows-[auto_1fr] xl:grid-cols-[17rem_1fr_19rem] xl:grid-rows-none"
+		>
+			<!-- Phones: one column, the duel first, then you, then your friends.
+			     Laptops (lg): the duel beside a column with you above your friends.
+			     Wide screens (xl): you, the duel, your friends. -->
+			<section aria-labelledby="arena" class="lg:row-span-2 xl:order-2 xl:row-span-1">
 				<h1 id="arena" class="font-display text-4xl">Enter the arena</h1>
 				<p class="mt-1 text-lg text-ash">
 					Pick a mode and a clock. Each player gets the whole time.
@@ -149,7 +153,7 @@
 					<div class="grid grid-cols-3 gap-3">
 						{#each timeControls as tc (tc.seconds)}
 							<label
-								class="flex h-28 cursor-pointer flex-col items-center justify-center border border-secondary transition-colors hover:border-bronze has-checked:border-primary-light has-checked:bg-primary/25 has-focus-visible:outline-2 has-focus-visible:outline-bone"
+								class="flex h-24 cursor-pointer flex-col items-center justify-center border border-secondary transition-colors hover:border-bronze has-checked:border-primary-light has-checked:bg-primary/25 has-focus-visible:outline-2 has-focus-visible:outline-bone"
 							>
 								<input
 									type="radio"
@@ -158,7 +162,7 @@
 									bind:group={seconds}
 									class="sr-only"
 								/>
-								<span class="font-display text-3xl">{tc.label}</span>
+								<span class="font-display text-2xl whitespace-nowrap sm:text-3xl">{tc.label}</span>
 								<span class="text-sm text-ash">{tc.pace}</span>
 							</label>
 						{/each}
@@ -262,13 +266,13 @@
 				<LastDuels duels={data.lastDuels} {pending} {submit} />
 			</section>
 
-			<aside aria-labelledby="you" class="lg:order-1">
+			<aside aria-labelledby="you" class="xl:order-1">
 				<PlayerSummary {...data.me} stats={data.stats} />
 				<Divider class="my-6" />
 				<LoadoutList loadout={data.loadout} unused={mode === 'CASUAL_NO_PERKS'} />
 			</aside>
 
-			<aside aria-labelledby="friends" class="lg:order-3">
+			<aside aria-labelledby="friends" class="xl:order-3">
 				<ChallengeList challenges={data.challenges} {pending} {submit} />
 				<FriendsPanel
 					friends={data.friends}

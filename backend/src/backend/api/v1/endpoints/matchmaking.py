@@ -20,14 +20,13 @@ from backend.db.session import get_db
 from backend.models.user import User
 from backend.game.achievements import ACHIEVEMENTS
 from backend.game.calculations import level_progress, xp_to_next
-from backend.game.models import Glyph
 from backend.game.rules import attack_of
 from backend.models.friendship import FriendshipStatus
 from backend.models.match import Match, MatchMode
 from backend.models.notification import Notification, NotificationKind
 from backend.repositories.friendship import FriendshipRepository
 from backend.models.match_result import MatchResult
-from backend.repositories.match import MatchRepository, MatchStatus
+from backend.repositories.match import MatchRepository, MatchStatus, saved_glyphs
 from backend.repositories.user import UserRepository
 from backend.repositories.user_stats import UserStatsRepository
 from backend.schemas.matchmaking import (
@@ -606,8 +605,7 @@ async def _result(db: AsyncSession, match: Match, me: bytes) -> MatchResultRespo
     # the word of the duel: the highest score by either player, the earlier on a tie
     best = None
     for cast in casts:
-        glyphs = [Glyph(**g) for g in (cast.glyphs_payload or {}).get("glyphs", [])]
-        score = attack_of(glyphs)
+        score = attack_of(saved_glyphs(cast.glyphs_payload))
         if score > 0 and (best is None or score > best[0]):
             best = (score, cast)
     word = None

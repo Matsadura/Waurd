@@ -24,6 +24,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 
+def saved_glyphs(glyphs_payload: dict | None) -> list[Glyph]:
+    """A saved cast's glyphs, for scoring it again with attack_of. Casts saved
+    before glyph effects (PR #36) store {"letter", "damage"} per glyph: every
+    glyph then dealt its damage."""
+    glyphs = []
+    for g in (glyphs_payload or {}).get("glyphs", []):
+        if "effect_type" in g:
+            glyphs.append(
+                Glyph(
+                    g["letter"],
+                    g["effect_value"],
+                    g.get("type", "power"),
+                    g["effect_type"],
+                    g.get("bonus"),
+                )
+            )
+        else:
+            glyphs.append(Glyph(g["letter"], g.get("damage", 0)))
+    return glyphs
+
+
 class MatchRepository(BaseRepository[Match]):
     def __init__(self, session: AsyncSession):
         super().__init__(Match, session)
@@ -200,8 +221,7 @@ class MatchRepository(BaseRepository[Match]):
         )
         best: dict[bytes, tuple[str, int]] = {}
         for cast in casts:
-            glyphs = [Glyph(**g) for g in (cast.glyphs_payload or {}).get("glyphs", [])]
-            score = attack_of(glyphs)
+            score = attack_of(saved_glyphs(cast.glyphs_payload))
             if score > 0 and score > best.get(cast.match_id, ("", 0))[1]:
                 best[cast.match_id] = (cast.word_played, score)
         return best

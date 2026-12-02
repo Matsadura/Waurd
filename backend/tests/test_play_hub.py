@@ -337,3 +337,98 @@ class TestChallenges:
         ]
 
         assert kinds == ["MATCH_CHALLENGE", "FRIEND_REQUEST"]
+
+
+@pytest.fixture
+def declined_push(monkeypatch):  # type: ignore[no-untyped-def]
+    calls: list[tuple] = []
+
+    async def record(*args):  # type: ignore[no-untyped-def]
+        calls.append(args)
+
+    monkeypatch.setattr(matchmaking_endpoints, "notify_challenge_declined", record)
+    return calls
+
+
+async def decline(client, lobby_id: str):  # type: ignore[no-untyped-def]
+    return await client.post(f"/matchmaking/challenges/{lobby_id}/decline")
+
+
+class TestDecliningAChallenge:
+    async def test_the_lobby_closes_and_the_challenger_is_told(
+        self,
+        alice_client,
+        bob_client,
+        alice,
+        bob,
+        make_friendship,
+        session_maker,
+        pushed,
+        declined_push,
+    ) -> None:
+        await make_friendship(alice, bob, FriendshipStatus.ACCEPTED)
+        lobby = (await challenge(alice_client, bob)).json()
+
+        response = await decline(bob_client, lobby["id"])
+
+        assert response.status_code == 200
+        async with session_maker() as db:
+            match = await db.get(Match, uuid.UUID(lobby["id"]).bytes)
+        assert match.status == MatchStatus.ABANDONED
+        assert await challenges(bob_client) == []
+        [note] = (await alice_client.get("/notifications")).json()["items"]
+        assert (note["kind"], note["user"]["username"], note["is_read"]) == (
+            "CHALLENGE_DECLINED",
+            "bob",
+            False,
+        )
+        [(note_id, decliner, challenger, match_id)] = declined_push
+        assert (note_id, decliner["username"], challenger, match_id) == (
+            note["id"],
+            "bob",
+            alice.id,
+            lobby["id"],
+        )
+        # alice is free again: her lobby page sends her back to Play
+        status = await alice_client.get("/matchmaking/status")
+        assert status.status_code == 404
+
+    async def test_only_the_challenged_player_can_decline(
+        self,
+        alice_client,
+        carol_client,
+        alice,
+        bob,
+        make_friendship,
+        pushed,
+        declined_push,
+    ) -> None:
+        await make_friendship(alice, bob, FriendshipStatus.ACCEPTED)
+        lobby = (await challenge(alice_client, bob)).json()
+
+        assert (await decline(carol_client, lobby["id"])).status_code == 404
+        assert (await decline(alice_client, lobby["id"])).status_code == 404
+        assert declined_push == []
+
+    async def test_not_once_the_duel_started(
+        self,
+        alice_client,
+        bob_client,
+        alice,
+        bob,
+        make_friendship,
+        pushed,
+        declined_push,
+    ) -> None:
+        await make_friendship(alice, bob, FriendshipStatus.ACCEPTED)
+        lobby = (await challenge(alice_client, bob)).json()
+        await bob_client.post(
+            "/matchmaking/matches/join", json={"invite_code": lobby["invite_code"]}
+        )
+
+        assert (await decline(bob_client, lobby["id"])).status_code == 400
+        assert declined_push == []
+
+    async def test_bad_and_unknown_ids(self, bob_client) -> None:
+        assert (await decline(bob_client, "nope")).status_code == 400
+        assert (await decline(bob_client, str(uuid.uuid4()))).status_code == 404

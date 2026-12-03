@@ -60,21 +60,24 @@
 		</nav>
 	</header>
 
-	<!-- Hero: headline and one button on the left, the duel video on the right (below on phones) -->
+	<!-- Hero: headline and one button on the left, the duel video on the right;
+	     below lg it is one centred column with the video under the button -->
 	<section class="grid items-center gap-10 py-10 lg:grid-cols-2 lg:py-16">
-		<div>
+		<div class="text-center lg:text-left">
 			<h1 class="font-display text-4xl leading-tight sm:text-5xl">
 				Every letter is a blade,<br />a ward,
 				<em class="text-primary-light">or a curse.</em>
 			</h1>
-			<p class="mt-5 max-w-md text-lg text-ash">
+			<p class="mx-auto mt-5 max-w-md text-lg text-ash lg:mx-0">
 				A one-on-one word duel in your browser. Out-spell your rival before your clock runs out.
 			</p>
 			<Button href={arenaHref} size="lg" class="mt-7">Enter the arena</Button>
-			<ul class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-ash">
+			<ul
+				class="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-ash sm:gap-x-3 lg:justify-start"
+			>
 				{#each facts as fact, i (fact)}
 					{#if i > 0}
-						<li aria-hidden="true" class="size-2 rotate-45 bg-primary-light"></li>
+						<li aria-hidden="true" class="hidden size-2 rotate-45 bg-primary-light sm:block"></li>
 					{/if}
 					<li>{fact}</li>
 				{/each}
@@ -87,12 +90,17 @@
 	<Divider />
 
 	<section id="how-to-play" aria-labelledby="how-to-play-title" class="scroll-mt-6 py-10">
-		<h2 id="how-to-play-title" class="text-sm tracking-[0.3em] text-warning-light uppercase">
+		<h2
+			id="how-to-play-title"
+			class="text-center text-sm tracking-[0.3em] text-warning-light uppercase md:text-left"
+		>
 			How to play
 		</h2>
 		<ol class="mt-6 grid gap-8 md:grid-cols-3">
 			{#each steps as step (step.numeral)}
-				<li class="flex gap-4">
+				<li
+					class="flex flex-col items-center gap-4 text-center md:flex-row md:items-start md:text-left"
+				>
 					<div class="w-16 shrink-0" aria-hidden="true">
 						<GlyphFace glyph={step.glyph} />
 					</div>
@@ -108,8 +116,10 @@
 
 	<Divider />
 
-	<footer class="flex flex-wrap items-center justify-between gap-6 py-8">
-		<div class="flex flex-wrap items-center gap-5">
+	<footer
+		class="flex flex-col items-center gap-6 py-8 text-center sm:flex-row sm:justify-between sm:text-left"
+	>
+		<div class="flex flex-wrap items-center justify-center gap-5">
 			<p class="font-display text-2xl sm:text-3xl">Ready for your first duel?</p>
 			<Button href={arenaHref}>Enter the arena</Button>
 		</div>

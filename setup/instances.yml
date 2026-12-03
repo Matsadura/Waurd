@@ -1,8 +1,10 @@
-# Docker DNS names for service traffic and localhost for local HTTPS checks.
-instances:
-  - name: elasticsearch
-    dns: [elasticsearch, localhost]
-    ip: [127.0.0.1]
-  - name: kibana
-    dns: [kibana, localhost]
-    ip: [127.0.0.1]
+# Docker DNS names for service traffic and localhost for local HTTPS checks
+
+instances:                         # List of services that need certificates
+  - name: elasticsearch             # Certificate name for Elasticsearch
+    dns: [elasticsearch, localhost] # DNS names covered by the certificate
+    ip: [127.0.0.1]                  # IP addresses covered by the certificate
+
+  - name: kibana                    # Certificate name for Kibana
+    dns: [kibana, localhost]        # DNS names covered by the certificate
+    ip: [127.0.0.1]                  # IP addresses covered by the certificate

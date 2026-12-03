@@ -10,7 +10,7 @@
         "type": "metric",
         "data_source": {
           "type": "data_view_spec",
-          "index_pattern": "logs-waurd.demo-dev",
+          "index_pattern": "logs-waurd.game-devops",
           "time_field": "@timestamp"
         },
         "metrics": [{"type": "primary", "operation": "count"}]
@@ -26,7 +26,7 @@
           "type": "line",
           "data_source": {
             "type": "data_view_spec",
-            "index_pattern": "logs-waurd.demo-dev",
+            "index_pattern": "logs-waurd.game-devops",
             "time_field": "@timestamp"
           },
           "x": {"field": "@timestamp", "operation": "date_histogram"},

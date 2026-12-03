@@ -1,0 +1,9 @@
+{
+  "cluster": ["monitor"],
+  "indices": [
+    {
+      "names": ["logs-waurd.game-devops"],
+      "privileges": ["create_doc"]
+    }
+  ]
+}

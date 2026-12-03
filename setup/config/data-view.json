@@ -1,0 +1,8 @@
+{
+  "data_view": {
+    "id": "waurd-logs",
+    "name": "Waurd Logs",
+    "title": "logs-waurd.game-devops",
+    "timeFieldName": "@timestamp"
+  }
+}

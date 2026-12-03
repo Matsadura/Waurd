@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { FEEL, getArena, setArena } from '#lib/utils/arena.svelte.ts';
 	import './layout.css';
@@ -8,6 +7,7 @@
 	import Slots from './Slots.svelte';
 	import Hand from './Hand.svelte';
 	import PileButton from './PileButton.svelte';
+	import AbandonButton from './AbandonButton.svelte';
 	import CastButton from './CastButton.svelte';
 	import PassButton from './PassButton.svelte';
 	import PerksRack from '#lib/components/arena/PerksRack.svelte';
@@ -15,7 +15,6 @@
 	import PlayerHUD from './PlayerHUD.svelte';
 	import TurnBanner from './TurnBanner.svelte';
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
-	import Button from '#lib/components/ui/Button.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
 
 	let { data, form } = $props();
@@ -30,7 +29,6 @@
 	});
 
 	let showDebugInfo = $state(false);
-	let abandoning = $state(false);
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
@@ -52,17 +50,6 @@
 			};
 		}
 	});
-
-	const handleAbandon: SubmitFunction = () => {
-		abandoning = true;
-		return async ({ update }) => {
-			try {
-				await update();
-			} finally {
-				abandoning = false;
-			}
-		};
-	};
 </script>
 
 {#if data.match.status === 'ACTIVE'}
@@ -72,7 +59,7 @@
 		<Hand />
 		<div class="contents" inert={arena.currentView === 'perks'}>
 			<div
-				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-12 md:flex md:justify-between md:px-10 md:pt-4"
+				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-4 md:flex md:justify-between md:px-10"
 			>
 				<PlayerHUD
 					name={data.players.me.name}
@@ -114,11 +101,16 @@
 			<Slots />
 
 			<div
-				class="mt-5 flex flex-wrap items-center justify-center gap-2 px-3 md:mt-4 md:mr-10 md:justify-end md:gap-3 lg:mr-32"
+				class="mx-auto mt-5 flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-3 md:mt-4 md:gap-3 md:px-4"
 			>
-				<CastButton />
-				<PassButton />
-				<PerksButton />
+				<div class="flex items-center gap-2 md:gap-3">
+					<AbandonButton {isBattleOver} />
+					<PassButton />
+				</div>
+				<div class="ml-auto flex items-center gap-2 md:gap-3">
+					<CastButton />
+					<PerksButton />
+				</div>
 			</div>
 
 			<div class="flex w-dvw items-end justify-between px-3 pb-2 sm:px-6 md:px-8 md:pb-5">
@@ -152,22 +144,6 @@
 		{/if}
 
 		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />
-
-		<form
-			method="POST"
-			use:enhance={handleAbandon}
-			class="absolute top-2 left-1/2 z-50 -translate-x-1/2 md:top-4"
-		>
-			<Button
-				type="submit"
-				variant={isBattleOver ? 'secondary' : 'danger'}
-				outline
-				size="sm"
-				loading={abandoning}
-			>
-				{isBattleOver ? 'Back to Play' : 'Abandon'}
-			</Button>
-		</form>
 
 		<button
 			class="absolute bottom-2 left-2 z-50 rounded-sm border border-bronze/40 bg-ink-950/80 px-2 py-1 text-xs text-ash hover:text-bone md:bottom-4 md:left-4"

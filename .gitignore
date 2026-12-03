@@ -202,3 +202,13 @@ __marimo__/
 
 .vscode
 node_modules/
+
+# Vault local secrets and sensitive files
+vault/secrets.env
+vault/approle.env
+vault/certs/
+vault/.permissions-fixed
+
+# Editor swap files
+*.swp
+*.swo

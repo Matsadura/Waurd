@@ -1,6 +1,6 @@
 .PHONY: help up down build restart logs logs-back logs-front ps \
 	shell-back shell-front db migrate migration seed admin role reset \
-	install check lint format
+	install check lint format vault-setup vault-configure
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -28,6 +28,11 @@ ps: ## Show the containers
 reset: ## Delete all data (database and Redis) and start fresh
 	docker compose down -v
 	docker compose up -d --build
+
+# --- vault ---
+
+vault-setup: ## Initialize Vault server and storage
+	bash vault/start.sh
 
 # --- backend ---
 

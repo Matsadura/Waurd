@@ -1,9 +1,10 @@
 # backend/main.py
 import asyncio
 import logging
+
+from backend.core.config import settings
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -22,7 +23,7 @@ from backend.ws.records import (
 from backend.ws.chat_ws import reset_online_status
 from backend.ws.chat_ws import router as chat_ws_router
 from backend.ws.match_ws import router as match_ws_router
-from backend.core.config import settings
+
 from backend.core.exceptions import AppException
 from backend.core.matchmakerworker import MatchmakerWorker
 from backend.core.matchmaking_store import MatchmakingQueueStore

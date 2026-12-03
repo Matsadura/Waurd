@@ -84,7 +84,7 @@
 			</ul>
 		</div>
 
-		<DuelVideo videoId="XtmOKMlok0I" start={5} />
+		<DuelVideo url="https://www.youtube.com/watch?v=XtmOKMlok0I&t=5" />
 	</section>
 
 	<Divider />

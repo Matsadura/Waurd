@@ -1,22 +1,20 @@
 <script lang="ts">
-	import GlyphFace from '#lib/components/arena/GlyphFace.svelte';
-	import type { ServerGlyph } from '#lib/utils/battleSocket.svelte.ts';
+	// Takes any YouTube link (watch?v=, youtu.be/ or embed/, with an optional t= or start=).
+	// The poster is that video's thumbnail; the player loads only after a press on play.
+	let { url }: { url: string } = $props();
 
-	// The poster is drawn here; YouTube loads only after a press on play
-	let { videoId, start = 0 }: { videoId: string; start?: number } = $props();
+	const link = $derived(new URL(url));
+	const videoId = $derived(
+		link.searchParams.get('v') ?? link.pathname.split('/').filter(Boolean).at(-1) ?? ''
+	);
+	const start = $derived(
+		parseInt(link.searchParams.get('t') ?? link.searchParams.get('start') ?? '0') || 0
+	);
 
 	let playing = $state(false);
-
-	const word: ServerGlyph[] = [
-		{ letter: 'E', type: 'power', effect_type: 'damage', effect_value: 7 },
-		{ letter: 'M', type: 'power', effect_type: 'damage', effect_value: 10 },
-		{ letter: 'B', type: 'skill', effect_type: 'defense', effect_value: 5 },
-		{ letter: 'E', type: 'power', effect_type: 'damage', effect_value: 7 },
-		{ letter: 'R', type: 'skill', effect_type: 'weak', effect_value: 2 }
-	];
 </script>
 
-<div class="relative aspect-video w-full overflow-hidden border border-bronze/40 bg-ink-900">
+<div class="relative aspect-video w-full overflow-hidden border border-bronze/40 bg-ink-950">
 	{#if playing}
 		<iframe
 			class="absolute inset-0 size-full"
@@ -29,15 +27,21 @@
 	{:else}
 		<button
 			type="button"
-			class="group absolute inset-0 flex size-full flex-col justify-between p-4 text-left sm:p-6"
+			class="group absolute inset-0 flex size-full items-end p-4 text-left sm:p-6"
 			aria-label="Play the video of a duel"
 			onclick={() => (playing = true)}
 		>
-			<ul class="mx-auto mt-2 flex w-4/5 gap-1 opacity-60 sm:gap-2" aria-hidden="true">
-				{#each word as glyph, i (i)}
-					<li class="flex-1"><GlyphFace {glyph} /></li>
-				{/each}
-			</ul>
+			<!-- hqdefault is the largest thumbnail every video has (480x360, so it is pillarboxed) -->
+			<img
+				src="https://i.ytimg.com/vi/{videoId}/hqdefault.jpg"
+				alt=""
+				loading="lazy"
+				class="absolute inset-0 size-full object-contain"
+			/>
+			<span
+				class="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-ink-950/90 to-transparent"
+				aria-hidden="true"
+			></span>
 
 			<span
 				class="absolute top-1/2 left-1/2 flex size-16 -translate-1/2 items-center justify-center rounded-full
@@ -48,7 +52,7 @@
 				</svg>
 			</span>
 
-			<span>
+			<span class="relative">
 				<span class="block font-display text-xl text-bone sm:text-2xl">Watch a duel</span>
 				<span class="block text-sm text-ash">A full match, first word to last</span>
 			</span>

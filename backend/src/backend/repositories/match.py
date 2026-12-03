@@ -9,11 +9,40 @@ from backend.core.exceptions import (
     ForbiddenException,
 )
 from backend.core.identifiers import user_id_to_bytes
-from backend.models.match import Match, MatchCast, MatchEndReason, MatchStatus
+from backend.models.match import (
+    Match,
+    MatchCast,
+    MatchEndReason,
+    MatchMode,
+    MatchStatus,
+)
+from backend.game.models import Glyph
+from backend.game.rules import attack_of
 from backend.repositories.base import BaseRepository
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
+
+def saved_glyphs(glyphs_payload: dict | None) -> list[Glyph]:
+    """A saved cast's glyphs, for scoring it again with attack_of. Casts saved
+    before glyph effects (PR #36) store {"letter", "damage"} per glyph: every
+    glyph then dealt its damage."""
+    glyphs = []
+    for g in (glyphs_payload or {}).get("glyphs", []):
+        if "effect_type" in g:
+            glyphs.append(
+                Glyph(
+                    g["letter"],
+                    g["effect_value"],
+                    g.get("type", "power"),
+                    g["effect_type"],
+                    g.get("bonus"),
+                )
+            )
+        else:
+            glyphs.append(Glyph(g["letter"], g.get("damage", 0)))
+    return glyphs
 
 
 class MatchRepository(BaseRepository[Match]):
@@ -73,6 +102,7 @@ class MatchRepository(BaseRepository[Match]):
         self,
         creator_id_bytes: bytes,
         time_control_seconds: int,
+        mode: MatchMode = MatchMode.CASUAL,
     ) -> Match:
         """Creates a custom match lobby with an optional 6-character room code."""
         alphabet = string.ascii_uppercase + string.digits
@@ -85,6 +115,7 @@ class MatchRepository(BaseRepository[Match]):
             status=MatchStatus.WAITING,
             time_control_seconds=time_control_seconds,
             invite_code=invite_code,
+            mode=mode,
         )
         self.session.add(match)
         await self.session.flush()
@@ -159,6 +190,7 @@ class MatchRepository(BaseRepository[Match]):
         player1_id_str: str,
         player2_id_str: str,
         time_control_seconds: int,
+        mode: MatchMode = MatchMode.RANKED,
     ) -> Match:
         """Persists a newly paired PVP match to MySQL using BINARY(16) UUID bytes."""
         match = Match(
@@ -167,12 +199,32 @@ class MatchRepository(BaseRepository[Match]):
             player2_id=user_id_to_bytes(player2_id_str),
             status=MatchStatus.ACTIVE,
             time_control_seconds=time_control_seconds,
+            mode=mode,
             started_at=func.now(),
         )
         self.session.add(match)
         await self.session.flush()
         await self.session.refresh(match)
         return match
+
+    async def best_words(
+        self, match_ids: list[bytes], player_id: bytes
+    ) -> dict[bytes, tuple[str, int]]:
+        """The player's highest-scoring word in each of these matches, scored
+        like the stats (attack_of: its damage glyphs added up); earlier wins a tie."""
+        if not match_ids:
+            return {}
+        casts = await self.session.scalars(
+            select(MatchCast)
+            .where(MatchCast.match_id.in_(match_ids), MatchCast.player_id == player_id)
+            .order_by(MatchCast.turn_number.asc())
+        )
+        best: dict[bytes, tuple[str, int]] = {}
+        for cast in casts:
+            score = attack_of(saved_glyphs(cast.glyphs_payload))
+            if score > 0 and score > best.get(cast.match_id, ("", 0))[1]:
+                best[cast.match_id] = (cast.word_played, score)
+        return best
 
     async def get_casts_for_match(self, match_id_bytes: bytes) -> list:
         """

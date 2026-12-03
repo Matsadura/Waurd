@@ -11,6 +11,10 @@ export type Match = {
 	result: MatchResult;
 	eloChange: number | null;
 	mode: string;
+	matchMode?: 'RANKED' | 'CASUAL' | 'CASUAL_NO_PERKS'; // missing before match modes existed
+	seconds?: number; // the clock, for a rematch on the same one
+	bestWord?: string | null; // your highest-scoring word in that duel
+	bestWordScore?: number | null;
 	turns: number | null;
 	date: string;
 };

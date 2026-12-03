@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from backend.core.identifiers import user_id_to_string
 from backend.models.chat import ChannelType
-from backend.models.match import MatchStatus
+from backend.models.match import MatchMode, MatchStatus
 from backend.models.user import OAuthProvider, UserRole
 from backend.schemas.user import UserResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -73,6 +73,7 @@ class AdminMatchResponse(BaseModel):
     player2_id: str | None = None
     player2_username: str | None = None
     time_control_seconds: int
+    mode: MatchMode
     created_at: datetime
     started_at: datetime | None = None
     live: bool = Field(..., description="Being played on this server right now")

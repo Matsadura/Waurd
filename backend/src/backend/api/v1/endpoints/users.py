@@ -266,5 +266,10 @@ async def get_user_matches(
         matches, total = await uow.matches.get_matches_for_user(
             user_id.bytes, skip=skip, limit=size, status=match_status
         )
-        items = [MatchResponse.model_validate(match) for match in matches]
+        words = await uow.matches.best_words([m.id for m in matches], user_id.bytes)
+        items = []
+        for match in matches:
+            item = MatchResponse.model_validate(match)
+            item.best_word, item.best_word_score = words.get(match.id, (None, None))
+            items.append(item)
         return PaginatedResponse.create(items=items, total=total, page=page, size=size)

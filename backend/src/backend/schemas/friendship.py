@@ -17,6 +17,15 @@ class FriendUserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class FriendListItem(FriendUserResponse):
+    """A friend in GET /friends, with whether they're playing right now."""
+
+    in_match: bool = False
+    match_turn: int | None = Field(
+        None, description="The live game's turn, while it runs on this server"
+    )
+
+
 def friend_user_response(user: User, presence: bool = True) -> FriendUserResponse:
     """presence=False for a player who isn't a friend: like public profiles,
     whether they're online stays hidden."""

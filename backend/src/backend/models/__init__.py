@@ -7,6 +7,7 @@ from backend.models.match import (
     Match,
     MatchCast,
     MatchEndReason,
+    MatchMode,
     MatchStatus,
 )
 from backend.models.match_result import MatchResult
@@ -28,6 +29,7 @@ __all__ = [
     "Match",
     "MatchCast",
     "MatchEndReason",
+    "MatchMode",
     "MatchResult",
     "MatchStatus",
     "ModificationType",

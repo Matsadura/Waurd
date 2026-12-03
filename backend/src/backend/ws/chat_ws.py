@@ -109,6 +109,38 @@ async def notify_friend_request(
     )
 
 
+async def notify_challenge(
+    notification_id: int, challenger: dict, opponent_id: bytes, challenge: dict
+) -> None:
+    """Someone opened a private duel for this player: tell them."""
+    await push(
+        [user_id_to_string(opponent_id)],
+        {
+            "type": "SOCIAL_NOTIFICATION",
+            "kind": "MATCH_CHALLENGE",
+            "notification_id": notification_id,
+            "challenge": challenge,
+            "user": challenger,
+        },
+    )
+
+
+async def notify_challenge_declined(
+    notification_id: int, decliner: dict, challenger_id: bytes, match_id: str
+) -> None:
+    """The challenged player said no: tell the challenger, whose lobby closed."""
+    await push(
+        [user_id_to_string(challenger_id)],
+        {
+            "type": "SOCIAL_NOTIFICATION",
+            "kind": "CHALLENGE_DECLINED",
+            "notification_id": notification_id,
+            "match_id": match_id,
+            "user": decliner,
+        },
+    )
+
+
 async def notify_friend_accepted(
     notification_id: int, request_id: int, accepter: dict, sender_id: bytes
 ) -> None:

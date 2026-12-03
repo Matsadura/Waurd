@@ -8,6 +8,11 @@ export type MatchmakingTicket = {
 
 export type MatchStatus = 'WAITING' | 'ACTIVE' | 'FINISHED' | 'ABANDONED';
 
+// RANKED: perks and Elo. CASUAL: perks, no Elo. CASUAL_NO_PERKS: no perks, no Elo,
+// every glyph deals damage. Private duels are always casual.
+export type MatchMode = 'RANKED' | 'CASUAL' | 'CASUAL_NO_PERKS';
+export const MATCH_MODES: MatchMode[] = ['RANKED', 'CASUAL', 'CASUAL_NO_PERKS'];
+
 // Where the player belongs based on their matchmaking ticket:
 //   null               -> idle (pick a mode)             -> /play
 //   QUEUED / CLAIMING  -> searching for random opponent  -> /play/online

@@ -28,6 +28,7 @@ class MatchResponse(BaseModel):
         ..., description="Time control for the match in seconds"
     )
     status: str = Field(..., description="Current status of the match")
+    mode: str = Field(..., description="RANKED, CASUAL or CASUAL_NO_PERKS")
     end_reason: str | None = Field(
         None, description="Reason for match ending (if applicable)"
     )
@@ -63,6 +64,13 @@ class MatchResponse(BaseModel):
     )
     player2_elo_after: int | None = Field(
         None, description="Player 2's rating after the match (once it ended)"
+    )
+    # filled by the history endpoints, for the player whose history it is
+    best_word: str | None = Field(
+        None, description="Their highest-scoring word in this match"
+    )
+    best_word_score: int | None = Field(
+        None, description="That word's damage glyphs added up"
     )
 
     @field_validator("id", "player1_id", "player2_id", "winner_id", mode="before")

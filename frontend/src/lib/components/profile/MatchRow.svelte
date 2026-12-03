@@ -1,9 +1,11 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Row from '#lib/components/ui/Row.svelte';
 	import type { Match, MatchResult } from '#lib/types/profile.ts';
 
 	// Pass href once there is a page for a single duel, then the row becomes a link.
-	let { match, href }: { match: Match; href?: string } = $props();
+	// children = extra actions after the result, like a Rematch button (not with href).
+	let { match, href, children }: { match: Match; href?: string; children?: Snippet } = $props();
 
 	const resultWord: Record<MatchResult, string> = {
 		win: 'Victory',
@@ -23,7 +25,7 @@
 	title={match.opponent}
 	titleHref={match.opponentId ? `/players/${match.opponentId}` : undefined}
 	note={match.opponentElo === null ? undefined : String(match.opponentElo)}
-	subtitle={`${match.mode} · ${match.turns === null ? 'Turns unavailable' : `${match.turns} turns`} · ${match.date}`}
+	subtitle={`${match.mode} · ${match.turns === null ? 'Turns unavailable' : `${match.turns} turns`}${match.bestWord ? ` · ${match.bestWord} ${match.bestWordScore}` : ''} · ${match.date}`}
 >
 	<span
 		class={[
@@ -35,5 +37,8 @@
 		<span class="row-sub block text-base">
 			{match.eloChange > 0 ? '+' : ''}{match.eloChange} elo
 		</span>
+	{:else if match.matchMode !== undefined && match.matchMode !== 'RANKED'}
+		<span class="row-sub block text-base">casual</span>
 	{/if}
+	{@render children?.()}
 </Row>

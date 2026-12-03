@@ -1,6 +1,6 @@
 <script lang="ts">
 	import './layout.css';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 	import { PUBLIC_BACKEND_URL } from '$app/env/public';
@@ -24,6 +24,15 @@
 		url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 
 		const socket = new WebSocket(url);
+		// challenges, friend requests and friends going on or offline: reload what
+		// shows them (loaders that depend on 'app:social'), never the whole page:
+		// a full reload would restart a duel's socket
+		socket.onmessage = (event) => {
+			const message = JSON.parse(event.data);
+			if (message.type === 'SOCIAL_NOTIFICATION' || message.type === 'PRESENCE_UPDATE') {
+				invalidate('app:social');
+			}
+		};
 
 		return () => socket.close();
 	});

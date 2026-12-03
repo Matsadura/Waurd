@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.game.balance import DEFAULT_TIME_CONTROL, TIME_CONTROLS
+from backend.models.match import MatchMode
 
 
 def _spoken(values: tuple[int, ...]) -> str:
@@ -39,6 +40,11 @@ class QueueJoinRequest(BaseModel):
         ...,
         description=f"Time control per player in seconds ({_spoken(TIME_CONTROLS)})",
     )
+    mode: MatchMode = Field(
+        MatchMode.RANKED,
+        description="RANKED (perks, Elo), CASUAL (perks, no Elo) or "
+        "CASUAL_NO_PERKS (no perks, no Elo, damage glyphs only)",
+    )
 
     @field_validator("time_control_seconds")
     @classmethod
@@ -58,10 +64,19 @@ class QueueLeaveRequest(BaseModel):
         return check_time_control(time)
 
 
+class MatchmakingOverviewResponse(BaseModel):
+    players_online: int = Field(..., description="Players with the app open")
+    typical_wait_seconds: dict[MatchMode, int | None] = Field(
+        ...,
+        description="Median wait of each mode's recent matches; null before any",
+    )
+
+
 class QueueTicketResponse(BaseModel):
     ticket_id: str
     user_id: str
     time_control_seconds: int
+    mode: MatchMode = MatchMode.RANKED
     status: QueueStatusEnum
     queued_at: datetime
     matched_match_id: str | None = None
@@ -74,6 +89,17 @@ class CustomMatchCreateRequest(BaseModel):
     time_control_seconds: int = Field(
         DEFAULT_TIME_CONTROL, description=f"{_spoken(TIME_CONTROLS)} seconds"
     )
+    # no Elo between friends, so it can't be farmed
+    mode: MatchMode = Field(
+        MatchMode.CASUAL, description="CASUAL or CASUAL_NO_PERKS; never ranked"
+    )
+
+    @field_validator("mode")
+    @classmethod
+    def validate_mode(cls, mode: MatchMode) -> MatchMode:
+        if mode == MatchMode.RANKED:
+            raise ValueError("Private matches are casual: CASUAL or CASUAL_NO_PERKS.")
+        return mode
 
     @field_validator("time_control_seconds")
     @classmethod
@@ -89,11 +115,19 @@ class MatchPlayerResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ChallengeRequest(CustomMatchCreateRequest):
+    """A private duel offered to one player: a friend, or someone you've
+    already played. They get a MATCH_CHALLENGE notification with the code."""
+
+    user_id: str = Field(..., description="Who to challenge")
+
+
 class CustomMatchResponse(BaseModel):
     id: str
     invite_code: str | None
     status: MatchStatusEnum
     time_control_seconds: int
+    mode: MatchMode
     is_private: bool = False
     creator: MatchPlayerResponse
     created_at: datetime
@@ -115,6 +149,7 @@ class MatchDetailResponse(BaseModel):
     invite_code: str | None = None
     status: MatchStatusEnum
     time_control_seconds: int
+    mode: MatchMode
     player1: MatchPlayerResponse
     player2: MatchPlayerResponse | None = None
     winner_id: str | None = None
@@ -204,6 +239,7 @@ class MatchResultResponse(BaseModel):
     """Everything the result screen shows, from the signed-in player's side."""
 
     match_id: str
+    mode: MatchMode
     end_reason: str | None = None
     winner_id: str | None = None
     you_won: bool

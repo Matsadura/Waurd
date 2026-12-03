@@ -28,6 +28,15 @@ class MatchStatus(str, enum.Enum):
     ABANDONED = "ABANDONED"
 
 
+class MatchMode(str, enum.Enum):
+    """RANKED moves Elo; casual doesn't. CASUAL_NO_PERKS also has no perks and
+    a deck where every glyph deals damage, as in the early version."""
+
+    RANKED = "RANKED"
+    CASUAL = "CASUAL"
+    CASUAL_NO_PERKS = "CASUAL_NO_PERKS"
+
+
 class MatchEndReason(str, enum.Enum):
     HEALTH_DEPLETED = "HEALTH_DEPLETED"
     TIMEOUT = "TIMEOUT"
@@ -53,6 +62,12 @@ class Match(Base, TimestampMixin):
         String(6), nullable=True, unique=True, index=True
     )
     time_control_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[MatchMode] = mapped_column(
+        Enum(MatchMode),
+        default=MatchMode.RANKED,
+        server_default=MatchMode.RANKED.value,
+        nullable=False,
+    )
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), default=MatchStatus.WAITING, nullable=False
     )

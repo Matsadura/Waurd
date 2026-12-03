@@ -338,6 +338,30 @@ class TestChallenges:
 
         assert kinds == ["MATCH_CHALLENGE", "FRIEND_REQUEST"]
 
+    async def test_the_play_page_asks_for_challenges_only(
+        self,
+        alice_client,
+        bob_client,
+        carol_client,
+        alice,
+        bob,
+        make_friendship,
+        pushed,
+    ) -> None:
+        await make_friendship(alice, bob, FriendshipStatus.ACCEPTED)
+        await challenge(alice_client, bob)
+        await carol_client.post("/friends/requests", json={"username": "bob"})
+
+        body = (
+            await bob_client.get(
+                "/notifications?kind=MATCH_CHALLENGE&kind=CHALLENGE_DECLINED"
+            )
+        ).json()
+
+        assert [n["kind"] for n in body["items"]] == ["MATCH_CHALLENGE"]
+        assert (body["total"], body["unread"]) == (1, 2)
+        assert (await bob_client.get("/notifications?kind=NOPE")).status_code == 422
+
 
 @pytest.fixture
 def declined_push(monkeypatch):  # type: ignore[no-untyped-def]

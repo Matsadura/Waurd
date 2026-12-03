@@ -51,10 +51,15 @@ async def count_unread(db: AsyncSession, user_id: bytes) -> int:
 async def list_notifications(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     size: int = Query(20, ge=1, le=100, description="Notifications per page"),
+    kind: list[NotificationKind] | None = Query(
+        None, description="Only these kinds; repeat for several"
+    ),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     mine = and_(Notification.user_id == current_user.id, STILL_OPEN)
+    if kind:
+        mine = and_(mine, Notification.kind.in_(kind))
     total = (
         await db.execute(select(func.count()).select_from(Notification).where(mine))
     ).scalar_one()

@@ -89,12 +89,13 @@ export function toOverview(overview: OverviewResponse): Overview {
 	};
 }
 
-// Challenges still waiting for you: the backend lists them only while the lobby waits
+// Challenges still waiting for you: the backend lists them only while the lobby waits,
+// so a challenge marked read (by dismissing a newer notice) is still shown
 export function toChallenges(notifications: NotificationResponse[]): Challenge[] {
 	const challenges: Challenge[] = [];
 
 	for (const n of notifications) {
-		if (n.kind === 'MATCH_CHALLENGE' && !n.is_read && n.challenge !== null) {
+		if (n.kind === 'MATCH_CHALLENGE' && n.challenge !== null) {
 			challenges.push({
 				notificationId: n.id,
 				from: n.user.username,

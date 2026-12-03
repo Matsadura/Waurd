@@ -41,7 +41,10 @@ async function readJson<T>(res: Response): Promise<T | null> {
 	return body;
 }
 
-export const load: PageServerLoad = async ({ fetch, locals }) => {
+export const load: PageServerLoad = async ({ fetch, locals, depends }) => {
+	// reloaded by the root layout when a challenge, friend request or presence change arrives
+	depends('app:social');
+
 	if (!locals.user) {
 		redirect(303, '/login');
 	}
@@ -57,7 +60,11 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 			serverAPIFetch(fetch, 'GET', '/friends/requests?direction=incoming&page=1&size=3'),
 			serverAPIFetch(fetch, 'GET', `/users/${me.id}/matches?status=FINISHED&page=1&size=4`),
 			serverAPIFetch(fetch, 'GET', '/matchmaking/overview'),
-			serverAPIFetch(fetch, 'GET', '/notifications?page=1&size=20')
+			serverAPIFetch(
+				fetch,
+				'GET',
+				'/notifications?kind=MATCH_CHALLENGE&kind=CHALLENGE_DECLINED&page=1&size=20'
+			)
 		]);
 	} catch {
 		error(502, 'Cannot connect to the backend.');

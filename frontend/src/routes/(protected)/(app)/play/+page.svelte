@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import ChallengeList from '#lib/components/play/ChallengeList.svelte';
 	import FriendsPanel from '#lib/components/play/FriendsPanel.svelte';
 	import LastDuels from '#lib/components/play/LastDuels.svelte';
@@ -19,7 +19,7 @@
 	// players online and typical waits are not pushed, so reload them now and then
 	$effect(() => {
 		const interval = setInterval(() => {
-			if (pending === null) invalidateAll();
+			if (pending === null && !document.hidden) invalidate('app:social');
 		}, 15000);
 		return () => clearInterval(interval);
 	});

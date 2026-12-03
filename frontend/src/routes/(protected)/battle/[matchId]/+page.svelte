@@ -17,7 +17,7 @@
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
 
-	let { data, form } = $props();
+	let { data } = $props();
 
 	setArena();
 	const arena = getArena();
@@ -86,11 +86,7 @@
 				/>
 			</div>
 
-			{#if form?.error}
-				<div class="error-flicker mb-4 text-center">
-					<Notice variant="danger" class="mx-auto mt-2">{form.error}</Notice>
-				</div>
-			{:else if arena.battle.error}
+			{#if arena.battle.error}
 				{#key arena.battle.error}
 					<div class="error-flicker mb-4 text-center">
 						<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
@@ -169,7 +165,7 @@
 		{/if}
 	</div>
 {:else}
-	<BattleResult match={data.match} casts={data.casts} myId={data.user.id} />
+	<BattleResult match={data.match} casts={data.casts} myId={data.user?.id ?? ''} />
 {/if}
 
 <style>

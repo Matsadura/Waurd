@@ -1,0 +1,9 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	# the API, avatars and both sockets go to FastAPI; everything else is the SvelteKit app
+	@backend path /api/* /ws/*
+	reverse_proxy @backend backend:8000
+
+	reverse_proxy frontend:3000
+}

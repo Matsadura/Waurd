@@ -1,0 +1,94 @@
+# Waurd production: Caddy (HTTPS) in front, one backend process (live
+# matches live in its memory), the SvelteKit app built with adapter-node.
+name: waurd
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+
+  frontend:
+    build:
+      context: ./app/frontend
+      dockerfile: ../../frontend.Dockerfile
+      args:
+        BACKEND_URL: http://backend:8000
+        PUBLIC_BACKEND_URL: https://${DOMAIN}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8000
+      PUBLIC_BACKEND_URL: https://${DOMAIN}
+      ORIGIN: https://${DOMAIN}
+      PORT: "3000"
+      BODY_SIZE_LIMIT: 4M
+      # longer than Caddy keeps idle upstream connections, so Node never closes one mid-reuse
+      KEEP_ALIVE_TIMEOUT: "125"
+      HEADERS_TIMEOUT: "126"
+
+  backend:
+    build: ./app/backend
+    restart: unless-stopped
+    command: sh -c "alembic upgrade head && exec fastapi run src/backend/main.py --host 0.0.0.0 --port 8000"
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    # small server: no performance schema, a small buffer pool
+    command: --performance-schema=OFF --innodb-buffer-pool-size=64M --max-connections=60
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: redis:8.2
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 64mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  caddy_data:
+  caddy_config:
+  mysql_data:
+  redis_data:
+  media_data:

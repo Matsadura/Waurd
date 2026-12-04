@@ -48,8 +48,13 @@
 	};
 
 	let mode = $state<MatchMode>('RANKED');
-	// sent back here when a search ran its full 10 minutes
-	const searchExpired = $derived(page.url.searchParams.get('search') === 'expired');
+	// why a search ended, when it sent the player back here
+	const searchEnd = $derived(page.url.searchParams.get('search'));
+	const searchNotices: Record<string, string> = {
+		expired: 'No opponent was found in 10 minutes. Try again, or try Casual, which pairs anyone.',
+		missed: 'The match was not accepted in time, so you left the queue.',
+		declined: 'You declined the match and left the queue.'
+	};
 	let seconds = $state(300);
 	// private duels are always casual: the only choice is perks or not
 	const privateModes: { value: MatchMode; label: string }[] = [
@@ -181,10 +186,8 @@
 					</div>
 				</fieldset>
 
-				{#if searchExpired}
-					<Notice variant="warning" class="mt-5">
-						No opponent was found in 10 minutes. Try again, or try Casual, which pairs anyone.
-					</Notice>
+				{#if searchEnd && searchNotices[searchEnd]}
+					<Notice variant="warning" class="mt-5">{searchNotices[searchEnd]}</Notice>
 				{/if}
 				<form method="POST" action="?/queue" use:enhance={submit('queue')} class="mt-5">
 					<input type="hidden" name="mode" value={mode} />

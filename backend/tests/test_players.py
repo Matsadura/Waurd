@@ -353,3 +353,100 @@ class TestPlayerMatches:
 
     async def test_requires_authentication(self, client, bob) -> None:
         assert (await client.get(f"/players/{uid(bob)}/matches")).status_code == 401
+
+
+async def search(client, q: str, **params):  # type: ignore[no-untyped-def]
+    return await client.get("/players", params={"q": q, **params})
+
+
+def names(response) -> list[str]:  # type: ignore[no-untyped-def]
+    return [item["username"] for item in response.json()["items"]]
+
+
+class TestPlayerSearch:
+    async def test_finds_part_of_a_name_in_any_case(
+        self, alice_client, make_user
+    ) -> None:
+        for name in ("dragonfly", "snapdragon", "knight"):
+            await make_user(username=name)
+
+        response = await search(alice_client, "DRAGON")
+
+        assert response.status_code == 200
+        assert sorted(names(response)) == ["dragonfly", "snapdragon"]
+        assert response.json()["total"] == 2
+
+    async def test_exact_name_first_then_names_that_start_with_it(
+        self, alice_client, make_user
+    ) -> None:
+        for name in ("aquila", "quill", "quillon", "Quil"):
+            await make_user(username=name)
+
+        response = await search(alice_client, "quil")
+
+        assert names(response) == ["Quil", "quill", "quillon", "aquila"]
+
+    async def test_shows_only_public_fields(self, alice_client, make_user) -> None:
+        player = await make_user(username="ranked", elo=1450)
+
+        [item] = (await search(alice_client, "ranked")).json()["items"]
+
+        assert item == {
+            "id": uid(player),
+            "username": "ranked",
+            "avatar_url": None,
+            "level": player.level,
+            "rating_elo": 1450,
+        }
+
+    async def test_elo_is_null_without_stats(self, alice_client, make_user) -> None:
+        await make_user(username="newcomer")
+
+        [item] = (await search(alice_client, "newcomer")).json()["items"]
+
+        assert item["rating_elo"] is None
+
+    async def test_leaves_you_out(self, alice_client) -> None:
+        assert names(await search(alice_client, "alice")) == []
+
+    @pytest.mark.parametrize("blocker", ["viewer", "player"])
+    async def test_a_block_either_way_hides_the_player(
+        self, alice_client, alice, bob, make_friendship, blocker
+    ) -> None:
+        first, second = (alice, bob) if blocker == "viewer" else (bob, alice)
+        await make_friendship(first, second, FriendshipStatus.BLOCKED)
+
+        assert names(await search(alice_client, "bob")) == []
+
+    @pytest.mark.parametrize("q", ["%", "_", "\\"])
+    async def test_wildcards_are_plain_letters(
+        self, alice_client, make_user, q
+    ) -> None:
+        await make_user(username="plain")
+        await make_user(username="snake_case")
+
+        expected = ["snake_case"] if q == "_" else []
+        assert names(await search(alice_client, q)) == expected
+
+    async def test_pages(self, alice_client, make_user) -> None:
+        for number in range(5):
+            await make_user(username=f"page{number}")
+
+        response = await search(alice_client, "page", page=2, size=2)
+
+        body = response.json()
+        assert names(response) == ["page2", "page3"]
+        assert (body["total"], body["page"], body["pages"]) == (5, 2, 3)
+
+    async def test_blank_query_finds_nobody(self, alice_client, bob) -> None:
+        response = await search(alice_client, "   ")
+
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+
+    @pytest.mark.parametrize("q", ["", "x" * 33])
+    async def test_rejects_empty_or_long_queries(self, alice_client, q) -> None:
+        assert (await search(alice_client, q)).status_code == 422
+
+    async def test_requires_authentication(self, client) -> None:
+        assert (await search(client, "bob")).status_code == 401

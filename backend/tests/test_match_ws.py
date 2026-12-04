@@ -55,6 +55,7 @@ def fresh_state(monkeypatch, session_maker):  # type: ignore[no-untyped-def]
     match_ws.sockets.clear()
     match_ws.timers.clear()
     match_ws.clocks.clear()
+    getattr(match_ws, "drafts", {}).clear()  # the opponent's word in progress
     monkeypatch.setattr(records, "async_session_maker", session_maker)
     yield
     for task in [*match_ws.timers.values(), *match_ws.clocks.values()]:
@@ -436,6 +437,7 @@ class TestRules:
             "defense": 0,
             "statuses": {},
             "perk_count": 0,
+            "draft": [],  # no word in progress: it is not their turn
         }
         assert "draw_pile" not in state["opponent"]
 
@@ -1386,3 +1388,120 @@ class TestGraceCountdown:
         assert all(task.cancelled() for task in tasks)
         assert match_ws.grace_remaining(match_id, 0) is None
         assert match_ws.grace_remaining(match_id, 1) is None
+
+
+class TestOpponentDraft:
+    """The active player's word in progress is shown face up to the opponent."""
+
+    def game(self):  # type: ignore[no-untyped-def]
+        game = new_match(seed=1)
+        start_turn(game)
+        sockets = {0: LiveSocket(), 1: LiveSocket()}
+        match_ws.matches["m"] = game
+        match_ws.sockets["m"] = sockets
+        return game, game.active_player_index, sockets
+
+    async def test_the_opponent_sees_the_letters_in_slot_order(self) -> None:
+        game, me, sockets = self.game()
+        hand = game.players[me].hand
+
+        await match_ws.update_draft("m", game, me, [2, 0])
+
+        assert sockets[1 - me].messages == [
+            {
+                "type": "OPPONENT_DRAFT",
+                "glyphs": [match_ws.glyph_view(hand[2]), match_ws.glyph_view(hand[0])],
+            }
+        ]
+        assert sockets[me].messages == []
+
+    async def test_it_is_in_the_opponents_state_for_a_reconnect(self) -> None:
+        game, me, _ = self.game()
+        await match_ws.update_draft("m", game, me, [1])
+
+        watcher = match_ws.view(game, 1 - me, "m")["opponent"]["draft"]
+        drafter = match_ws.view(game, me, "m")["opponent"]["draft"]
+
+        assert [g["letter"] for g in watcher] == [game.players[me].hand[1].letter]
+        assert drafter == []
+
+    @pytest.mark.parametrize(
+        "positions",
+        ["0", None, [0, 0], [-1], [99], [True], ["0"], list(range(9))],
+        ids=[
+            "text",
+            "none",
+            "twice",
+            "negative",
+            "past-hand",
+            "bool",
+            "str",
+            "too-many",
+        ],
+    )
+    async def test_bad_positions_are_dropped_quietly(self, positions) -> None:  # type: ignore[no-untyped-def]
+        game, me, sockets = self.game()
+
+        await match_ws.update_draft("m", game, me, positions)
+
+        assert sockets[1 - me].messages == []
+        assert "m" not in match_ws.drafts
+
+    async def test_only_the_active_player_drafts(self) -> None:
+        game, me, sockets = self.game()
+
+        await match_ws.update_draft("m", game, 1 - me, [0])
+
+        assert sockets[me].messages == []
+
+    async def test_not_while_picking_a_perk_after_a_cast(self) -> None:
+        game, me, sockets = self.game()
+        game.players[me].draft = ["anything"]
+
+        await match_ws.update_draft("m", game, me, [0])
+
+        assert sockets[1 - me].messages == []
+
+    async def test_a_new_turn_hides_the_old_draft(self) -> None:
+        game, me, _ = self.game()
+        await match_ws.update_draft("m", game, me, [0])
+
+        game.turn += 1
+
+        assert match_ws.view(game, 1 - me, "m")["opponent"]["draft"] == []
+
+    async def test_a_perk_that_changes_a_placed_glyph_shows_at_once(self) -> None:
+        game, me, _ = self.game()
+        await match_ws.update_draft("m", game, me, [0])
+
+        game.players[me].hand[0] = Glyph("Z", 5)
+
+        [glyph] = match_ws.view(game, 1 - me, "m")["opponent"]["draft"]
+        assert glyph["letter"] == "Z"
+
+    def test_over_the_socket(self, client) -> None:  # type: ignore[no-untyped-def]
+        """No STATE or reply for the drafter and no clock charge, a rejected
+        cast keeps the draft, and the turn ending clears it."""
+        match_id = str(uuid.uuid4())
+        with connect(client, match_id, "a") as a, connect(client, match_id, "b") as b:
+            until_started(a)
+            b.receive_json()
+            game = match_ws.matches[match_id]
+            drafter, watcher = (a, b) if game.active_player_index == 0 else (b, a)
+            time_left = game.players[game.active_player_index].time_left
+
+            drafter.send_json({"type": "DRAFT_UPDATE", "positions": [0, 1]})
+            shown = watcher.receive_json()
+            assert game.players[game.active_player_index].time_left == time_left
+            drafter.send_json({"type": "CAST_WORD", "positions": ["x"]})
+            rejected = drafter.receive_json()
+
+            assert shown["type"] == "OPPONENT_DRAFT"
+            assert len(shown["glyphs"]) == 2
+            assert rejected["type"] == "ACTION_REJECTED"  # first reply: no STATE
+            assert match_ws.drafts[match_id][2] == [0, 1]
+
+            drafter.send_json({"type": "PASS_TURN"})
+            drafter.receive_json()
+            assert watcher.receive_json()["opponent"]["draft"] == []
+            assert match_id not in match_ws.drafts

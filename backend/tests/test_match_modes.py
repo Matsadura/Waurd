@@ -6,6 +6,7 @@ import json
 import uuid
 
 import pytest
+from conftest import pair_and_start
 
 pytest.importorskip("lupa", reason="fakeredis needs lupa to run Lua scripts")
 models = pytest.importorskip("backend.models")
@@ -135,7 +136,7 @@ class TestPairing:
         await join(carol_client, "CASUAL_NO_PERKS")
 
         for mode in ("RANKED", "CASUAL", "CASUAL_NO_PERKS"):
-            await worker.process_queue_for_time_control(180, mode)
+            await pair_and_start(worker, 180, mode)
 
         [match] = await all_matches(session_maker)
         assert {match.player1_id, match.player2_id} == {bob.id, carol.id}
@@ -149,7 +150,7 @@ class TestPairing:
         for elo in (900, 1600):
             await join(await login_as(await make_user(elo=elo)), "CASUAL")
 
-        await worker.process_queue_for_time_control(180, "CASUAL")
+        await pair_and_start(worker, 180, "CASUAL")
 
         [match] = await all_matches(session_maker)
         assert match.mode == MatchMode.CASUAL
@@ -160,7 +161,7 @@ class TestPairing:
         for elo in (900, 1600):
             await join(await login_as(await make_user(elo=elo)), "RANKED")
 
-        await worker.process_queue_for_time_control(180, "RANKED")
+        await pair_and_start(worker, 180, "RANKED")
 
         assert await all_matches(session_maker) == []
 
@@ -169,7 +170,7 @@ class TestPairing:
     ) -> None:
         await join(alice_client, "CASUAL")
         await join(bob_client, "CASUAL")
-        await worker.process_queue_for_time_control(180, "CASUAL")
+        await pair_and_start(worker, 180, "CASUAL")
         match_id = (await alice_client.get("/matchmaking/status")).json()[
             "matched_match_id"
         ]

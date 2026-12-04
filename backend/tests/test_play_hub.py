@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import pair_and_start
 
 pytest.importorskip("lupa", reason="fakeredis needs lupa to run Lua scripts")
 notification_models = pytest.importorskip("backend.models.notification")
@@ -110,7 +111,7 @@ class TestOverview:
             await redis.set(client_user, json.dumps(data))
 
         worker = MatchmakerWorker(queue_store=store, session_factory=session_maker)
-        await worker.process_queue_for_time_control(180, "CASUAL")
+        await pair_and_start(worker, 180, "CASUAL")
 
         waits = [int(w) for w in await redis.lrange("matchmaking:waits:CASUAL", 0, -1)]
         assert len(waits) == 2 and all(19 <= w <= 25 for w in waits)

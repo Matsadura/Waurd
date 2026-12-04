@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import pair_and_start
 
 # This suite lives on backend/api-tests, which may not contain matchmaking yet.
 pytest.importorskip(
@@ -181,7 +182,7 @@ class TestWorker:
         await join(alice_client)
         await join(bob_client)
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         [match] = await matches(session_maker)
         assert match.status == MatchStatus.ACTIVE
@@ -197,7 +198,7 @@ class TestWorker:
         await join(alice_client)
         await join(bob_client)
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         [match] = await matches(session_maker)
         assert match.started_at is not None
@@ -208,7 +209,7 @@ class TestWorker:
         for elo in (100, 900):
             await join(await login_as(await make_user(elo=elo)))
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         assert await matches(session_maker) == []
 
@@ -231,7 +232,7 @@ class TestWorker:
         ).isoformat()
         await redis.set(key, json.dumps(ticket), ex=600)
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         assert len(await matches(session_maker)) == (1 if paired else 0)
 
@@ -243,7 +244,7 @@ class TestWorker:
         for user in users:
             await join(await login_as(user))
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         [match] = await matches(session_maker)
         assert {match.player1_id, match.player2_id} == {users[1].id, users[2].id}
@@ -255,7 +256,7 @@ class TestWorker:
         # A stale entry left behind when a ticket expired and the user rejoined.
         await redis.rpush(queue_key(180), uid(alice))
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         assert await matches(session_maker) == []
         status = (await alice_client.get("/matchmaking/status")).json()
@@ -271,7 +272,7 @@ class TestWorker:
             raise RuntimeError("database unavailable")
 
         monkeypatch.setattr(MatchRepository, "create_pvp_match", broken)
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
         monkeypatch.undo()
 
         for client in (alice_client, bob_client):
@@ -279,7 +280,7 @@ class TestWorker:
                 "status"
             ] == "QUEUED"
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
         assert len(await matches(session_maker)) == 1
 
     async def test_time_controls_are_separate(
@@ -289,7 +290,7 @@ class TestWorker:
         assert (await join(bob_client, 180)).status_code == 201
 
         for time_control in (180, 300, 600):
-            await worker.process_queue_for_time_control(time_control)
+            await pair_and_start(worker, time_control)
 
         assert await matches(session_maker) == []
 
@@ -300,7 +301,7 @@ class TestWorker:
         await join(bob_client)
         await leave(bob_client)
 
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
 
         assert await matches(session_maker) == []
 
@@ -483,7 +484,7 @@ class TestAbandon:
     async def queue_match(self, alice_client, bob_client, worker) -> str:
         await join(alice_client)
         await join(bob_client)
-        await worker.process_queue_for_time_control(180)
+        await pair_and_start(worker, 180)
         return (await alice_client.get("/matchmaking/status")).json()[
             "matched_match_id"
         ]
@@ -534,3 +535,199 @@ class TestAbandon:
         )
 
         assert response.status_code == 400
+
+
+class TestReadyCheck:
+    """A paired queue match starts only when both players accept in time."""
+
+    async def found(self, alice_client, bob_client, worker, mode="RANKED"):  # type: ignore[no-untyped-def]
+        for client in (alice_client, bob_client):
+            await client.post(
+                "/matchmaking/queue", json={"time_control_seconds": 180, "mode": mode}
+            )
+        await worker.process_queue_for_time_control(180, mode)
+
+    async def status(self, client):  # type: ignore[no-untyped-def]
+        return await client.get("/matchmaking/status")
+
+    async def accept(self, client):  # type: ignore[no-untyped-def]
+        return await client.post("/matchmaking/ready/accept")
+
+    async def decline(self, client):  # type: ignore[no-untyped-def]
+        return await client.post("/matchmaking/ready/decline")
+
+    async def run_out_the_clock(self, redis) -> None:  # type: ignore[no-untyped-def]
+        for key in await redis.keys("matchmaking:ready:*"):
+            await redis.hset(key, "deadline", 0)
+
+    async def test_pairing_asks_both_players_first(
+        self, alice_client, bob_client, worker, session_maker
+    ):
+        await self.found(alice_client, bob_client, worker)
+
+        for client in (alice_client, bob_client):
+            body = (await self.status(client)).json()
+            assert body["status"] == "FOUND"
+            assert body["ready_deadline"] is not None
+            assert (body["you_accepted"], body["opponent_accepted"]) == (False, False)
+        assert await matches(session_maker) == []
+
+    async def test_each_side_sees_who_accepted(self, alice_client, bob_client, worker):
+        await self.found(alice_client, bob_client, worker)
+
+        response = await self.accept(alice_client)
+
+        assert response.status_code == 200
+        assert response.json()["you_accepted"] is True
+        bob_view = (await self.status(bob_client)).json()
+        assert (bob_view["you_accepted"], bob_view["opponent_accepted"]) == (
+            False,
+            True,
+        )
+
+    async def test_both_accept_starts_the_match(
+        self, alice_client, bob_client, alice, bob, worker, session_maker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.accept(alice_client)
+        await self.accept(bob_client)
+
+        await worker.settle_ready_checks()
+
+        [match] = await matches(session_maker)
+        assert match.status == MatchStatus.ACTIVE
+        assert {match.player1_id, match.player2_id} == {alice.id, bob.id}
+        for client in (alice_client, bob_client):
+            body = (await self.status(client)).json()
+            assert body["status"] == "MATCHED"
+            assert body["matched_match_id"] == str(uuid.UUID(bytes=match.id))
+
+    async def test_one_accept_does_not_start_it(
+        self, alice_client, bob_client, worker, session_maker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.accept(alice_client)
+
+        await worker.settle_ready_checks()
+
+        assert await matches(session_maker) == []
+
+    async def test_a_decline_sends_the_other_player_back_with_their_wait(
+        self, alice_client, bob_client, worker, session_maker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        queued_at = (await self.status(alice_client)).json()["queued_at"]
+        await self.accept(alice_client)
+
+        response = await self.decline(bob_client)
+
+        assert response.status_code == 200
+        alice_view = (await self.status(alice_client)).json()
+        assert alice_view["status"] == "QUEUED"
+        assert alice_view["queued_at"] == queued_at
+        assert (await self.status(bob_client)).status_code == 404
+        assert await matches(session_maker) == []
+
+    async def test_a_decline_never_costs_the_other_player(
+        self, alice_client, bob_client, worker
+    ):
+        """Bob declines before Alice had the chance to accept."""
+        await self.found(alice_client, bob_client, worker)
+
+        await self.decline(bob_client)
+
+        assert (await self.status(alice_client)).json()["status"] == "QUEUED"
+        assert (await join(alice_client)).status_code == 201
+
+    async def test_the_player_back_in_line_can_be_paired_again(
+        self, alice_client, bob_client, make_user, login_as, worker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.accept(alice_client)
+        await self.decline(bob_client)
+        carol_client = await login_as(await make_user())
+        await join(carol_client)
+
+        await worker.process_queue_for_time_control(180)
+
+        assert (await self.status(alice_client)).json()["status"] == "FOUND"
+        assert (await self.status(carol_client)).json()["status"] == "FOUND"
+
+    async def test_declining_ranked_locks_you_out_of_ranked_only(
+        self, alice_client, bob_client, worker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.decline(bob_client)
+
+        ranked = await join(bob_client)
+        casual = await bob_client.post(
+            "/matchmaking/queue", json={"time_control_seconds": 180, "mode": "CASUAL"}
+        )
+
+        assert ranked.status_code == 400
+        assert "turned down a ranked match" in ranked.json()["detail"]
+        assert casual.status_code == 201
+
+    async def test_declining_casual_has_no_lockout(
+        self, alice_client, bob_client, worker
+    ):
+        await self.found(alice_client, bob_client, worker, mode="CASUAL")
+        await self.decline(bob_client)
+
+        assert (await join(bob_client)).status_code == 201
+
+    async def test_time_running_out_keeps_whoever_accepted(
+        self, alice_client, bob_client, worker, redis, session_maker
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.accept(alice_client)
+        await self.run_out_the_clock(redis)
+
+        await worker.settle_ready_checks()
+
+        assert (await self.status(alice_client)).json()["status"] == "QUEUED"
+        assert (await self.status(bob_client)).status_code == 404
+        assert (await join(bob_client)).status_code == 400  # missed ranked
+        assert await matches(session_maker) == []
+
+    async def test_time_running_out_with_no_accepts_ends_both(
+        self, alice_client, bob_client, worker, redis
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.run_out_the_clock(redis)
+
+        await worker.settle_ready_checks()
+
+        for client in (alice_client, bob_client):
+            assert (await self.status(client)).status_code == 404
+        assert await redis.llen(queue_key(180)) == 0
+
+    async def test_accepting_too_late_is_refused(
+        self, alice_client, bob_client, worker, redis
+    ):
+        await self.found(alice_client, bob_client, worker)
+        await self.run_out_the_clock(redis)
+
+        assert (await self.accept(alice_client)).status_code == 404
+
+    async def test_leaving_the_queue_declines(self, alice_client, bob_client, worker):
+        await self.found(alice_client, bob_client, worker)
+        await self.accept(alice_client)
+
+        assert (await leave(bob_client)).status_code == 200
+
+        assert (await self.status(alice_client)).json()["status"] == "QUEUED"
+        assert (await self.status(bob_client)).status_code == 404
+
+    async def test_a_found_player_cannot_switch_queues(
+        self, alice_client, bob_client, worker
+    ):
+        await self.found(alice_client, bob_client, worker)
+
+        assert (await join(alice_client, 600)).status_code == 400
+
+    async def test_nothing_to_answer(self, alice_client):
+        assert (await self.accept(alice_client)).status_code == 404
+        assert (await self.decline(alice_client)).status_code == 404
+        await join(alice_client)
+        assert (await self.accept(alice_client)).status_code == 404

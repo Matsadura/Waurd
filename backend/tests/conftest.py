@@ -266,3 +266,17 @@ async def bob_client(login_as: LoginAs, bob: User) -> httpx.AsyncClient:
 @pytest.fixture
 async def carol_client(login_as: LoginAs, carol: User) -> httpx.AsyncClient:
     return await login_as(carol)
+
+
+async def pair_and_start(worker, time_control: int, mode: str = "RANKED") -> None:  # type: ignore[no-untyped-def]
+    """Pair one queue and have both players accept, as on the site: the
+    match then starts on the worker's next pass."""
+    await worker.process_queue_for_time_control(time_control, mode)
+    store = worker.queue_store
+    if not hasattr(store, "open_ready_ids"):  # before the ready check
+        return
+    for ready_id in await store.open_ready_ids():
+        check = await store.get_ready_check(ready_id)
+        for player_id in (check["p1"], check["p2"]):
+            await store.accept_ready(player_id)
+    await worker.settle_ready_checks()

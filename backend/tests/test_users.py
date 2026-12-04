@@ -1,13 +1,18 @@
 """Tests for the /users endpoints."""
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from conftest import PASSWORD
 from sqlalchemy import delete
 
 from backend.core.config import settings
+from backend.core.email import get_email_sender
+from backend.core.exceptions import BadGatewayException
+from backend.main import app
 from backend.core.session_store import RedisSessionStore
 from backend.models import Match, MatchStatus, OAuthProvider, User, UserStats
 from backend.ws import chat_ws
@@ -15,6 +20,27 @@ from backend.ws import chat_ws
 
 def user_uuid(user: User) -> str:
     return str(uuid.UUID(bytes=user.id))
+
+
+@dataclass
+class FakeSender:
+    """Keeps the email change links instead of mailing them."""
+
+    links: dict[str, str] = field(default_factory=dict)
+    fail: bool = False
+    is_configured: bool = True
+
+    async def send_email_change_link(self, recipient, link):
+        if self.fail:
+            raise BadGatewayException("Could not send the email")
+        self.links[recipient] = parse_qs(urlparse(link).query)["token"][0]
+
+
+@pytest.fixture(autouse=True)
+def mail() -> FakeSender:
+    sender = FakeSender()
+    app.dependency_overrides[get_email_sender] = lambda: sender
+    return sender
 
 
 class ClosableSocket:
@@ -156,7 +182,7 @@ class TestGetMe:
 
 
 class TestUpdateMe:
-    async def test_updates_profile(self, alice_client, alice, session_maker):
+    async def test_updates_profile(self, alice_client, alice, session_maker, mail):
         response = await alice_client.patch(
             "/users/me",
             json=update_payload(),
@@ -166,21 +192,24 @@ class TestUpdateMe:
         body = response.json()
         assert body["id"] == user_uuid(alice)
         assert body["username"] == "renamed"
-        assert body["email"] == "renamed@example.com"
+        # the new email waits for its link
+        assert body["email"] == "alice@example.com"
+        assert "renamed@example.com" in mail.links
         async with session_maker() as session:
             stored = await session.get(User, alice.id)
         assert stored.username == "renamed"
+        assert stored.email == "alice@example.com"
 
     async def test_new_password_replaces_old_one(self, alice_client, client):
         await alice_client.patch("/users/me", json=update_payload())
 
         old = await client.post(
             "/auth/login",
-            json={"email": "renamed@example.com", "password": PASSWORD},
+            json={"email": "alice@example.com", "password": PASSWORD},
         )
         new = await client.post(
             "/auth/login",
-            json={"email": "renamed@example.com", "password": "BrandNewPassw0rd!"},
+            json={"email": "alice@example.com", "password": "BrandNewPassw0rd!"},
         )
 
         assert old.status_code == 401
@@ -341,14 +370,33 @@ class TestUpdateMe:
         assert response.status_code == 200
         assert (await alice_client.get("/users/me")).status_code == 200
 
-    async def test_new_email_revokes_the_sessions(self, alice_client):
+    async def test_new_email_keeps_the_session_until_confirmed(
+        self, alice_client, mail
+    ):
         response = await alice_client.patch(
             "/users/me",
             json={"email": "renamed@example.com", "current_password": PASSWORD},
         )
 
         assert response.status_code == 200
-        assert (await alice_client.get("/users/me")).status_code == 401
+        assert response.json()["email"] == "alice@example.com"
+        assert list(mail.links) == ["renamed@example.com"]
+        assert (await alice_client.get("/users/me")).status_code == 200
+
+    async def test_new_email_needs_email_delivery(
+        self, alice_client, mail, session_maker, alice
+    ):
+        mail.is_configured = False
+
+        response = await alice_client.patch(
+            "/users/me",
+            json={"email": "renamed@example.com", "current_password": PASSWORD},
+        )
+
+        assert response.status_code == 503
+        assert mail.links == {}
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).email == "alice@example.com"
 
     @pytest.mark.parametrize("current", [None, "WrongPassword1!"])
     async def test_new_email_needs_the_current_password(
@@ -367,7 +415,7 @@ class TestUpdateMe:
             assert (await session.get(User, alice.id)).email == "alice@example.com"
 
     async def test_google_only_accounts_change_email_without_one(
-        self, make_user, make_client, redis
+        self, make_user, make_client, redis, mail
     ):
         user = await make_user(
             password_hash=None, oauth_provider=OAuthProvider.GOOGLE, oauth_id="g-1"
@@ -383,7 +431,7 @@ class TestUpdateMe:
         )
 
         assert response.status_code == 200
-        assert response.json()["email"] == "moved@example.com"
+        assert "moved@example.com" in mail.links
 
     async def test_a_new_password_closes_the_chat_sockets(self, alice_client, alice):
         """The sockets checked the session only when they connected."""
@@ -648,3 +696,108 @@ class TestGetUserMatches:
         assert match["player1_id"] == user_uuid(alice)
         assert match["player2_id"] == user_uuid(bob)
         assert match["status"] == "FINISHED"
+
+
+class TestUsernameRule:
+    @pytest.mark.parametrize(
+        "name", ["has space", "emoji\U0001f600", "dot.name", "a/b"]
+    )
+    async def test_rejects_other_characters(self, alice_client, name):
+        response = await alice_client.patch("/users/me", json={"username": name})
+
+        assert response.status_code == 422
+
+    @pytest.mark.parametrize("name", ["new_name", "new-name", "Name42"])
+    async def test_accepts_letters_digits_dash_and_underscore(self, alice_client, name):
+        response = await alice_client.patch("/users/me", json={"username": name})
+
+        assert response.status_code == 200
+        assert response.json()["username"] == name
+
+    async def test_applies_on_register(self, client):
+        response = await client.post(
+            "/auth/register",
+            json={
+                "username": "two words",
+                "email": "x@example.com",
+                "password": PASSWORD,
+            },
+        )
+
+        assert response.status_code == 422
+
+
+class TestConfirmEmail:
+    async def change(self, alice_client, mail, email="renamed@example.com") -> str:
+        await alice_client.patch(
+            "/users/me", json={"email": email, "current_password": PASSWORD}
+        )
+        return mail.links[email]
+
+    async def confirm(self, client, token):
+        return await client.post("/users/email/confirm", json={"token": token})
+
+    async def test_sets_the_email_and_signs_out(
+        self, alice_client, client, mail, session_maker, alice
+    ):
+        token = await self.change(alice_client, mail)
+
+        response = await self.confirm(client, token)
+
+        assert response.status_code == 200
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).email == "renamed@example.com"
+        assert (await alice_client.get("/users/me")).status_code == 401
+        login = await client.post(
+            "/auth/login", json={"email": "renamed@example.com", "password": PASSWORD}
+        )
+        assert login.status_code == 200
+
+    async def test_a_link_works_once(self, alice_client, client, mail):
+        token = await self.change(alice_client, mail)
+        await self.confirm(client, token)
+
+        response = await self.confirm(client, token)
+
+        assert response.status_code == 400
+
+    async def test_a_newer_request_replaces_the_old_link(
+        self, alice_client, client, mail, session_maker, alice
+    ):
+        first = await self.change(alice_client, mail, "first@example.com")
+        await self.change(alice_client, mail, "second@example.com")
+
+        assert (await self.confirm(client, first)).status_code == 400
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).email == "alice@example.com"
+
+    async def test_unknown_token(self, client):
+        response = await self.confirm(client, "not-a-token")
+
+        assert response.status_code == 400
+        assert response.json() == {
+            "detail": "This link is invalid or has expired. Change your email again."
+        }
+
+    async def test_email_taken_while_the_link_waited(
+        self, alice_client, client, mail, make_user, session_maker, alice
+    ):
+        token = await self.change(alice_client, mail)
+        await make_user(email="renamed@example.com")
+
+        response = await self.confirm(client, token)
+
+        assert response.status_code == 409
+        async with session_maker() as session:
+            assert (await session.get(User, alice.id)).email == "alice@example.com"
+
+    async def test_a_failed_send_drops_the_link(self, alice_client, client, mail):
+        mail.fail = True
+        await alice_client.patch(
+            "/users/me",
+            json={"email": "renamed@example.com", "current_password": PASSWORD},
+        )
+        mail.fail = False
+        token = await self.change(alice_client, mail, "other@example.com")
+
+        assert (await self.confirm(client, token)).status_code == 200

@@ -5,8 +5,10 @@ Uses the fixtures in tests/conftest.py from the backend API test suite.
 
 import re
 import uuid
+from io import BytesIO
 
 import pytest
+from PIL import Image
 
 # This suite lives on backend/api-tests, which may not contain avatars yet.
 # Skip instead of failing collection until they are merged in.
@@ -17,10 +19,22 @@ pytest.importorskip(
 from backend.core.config import settings
 from backend.models import User
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
-GIF = b"GIF89a" + b"\x00" * 64
-WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+def image(fmt: str, size=(64, 64)) -> bytes:
+    out = BytesIO()
+    Image.new("RGB", size, (200, 30, 30)).save(out, fmt)
+    return out.getvalue()
+
+
+PNG = image("PNG")
+JPEG = image("JPEG")
+GIF = image("GIF")
+WEBP = image("WEBP")
+
+
+def served_size(data: bytes) -> tuple[str, tuple[int, int]]:
+    with Image.open(BytesIO(data)) as img:
+        return img.format, img.size
 
 
 def uid(user: User) -> str:
@@ -60,19 +74,41 @@ class TestUpload:
             (PNG, "image/png"),
             (JPEG, "image/jpeg"),
             (GIF, "image/gif"),
-            (b"GIF87a" + b"\x00" * 8, "image/gif"),
             (WEBP, "image/webp"),
         ],
     )
     async def test_supported_images(self, alice_client, alice, data, media_type):
-        response = await upload(alice_client, data)
+        """Every format is stored as a 256px square WebP."""
+        response = await upload(alice_client, data, content_type=media_type)
 
         assert response.status_code == 200
         served = await alice_client.get(f"/users/{uid(alice)}/avatar")
         assert served.status_code == 200
-        assert served.headers["content-type"] == media_type
+        assert served.headers["content-type"] == "image/webp"
         assert served.headers["x-content-type-options"] == "nosniff"
-        assert served.content == data
+        assert served_size(served.content) == ("WEBP", (256, 256))
+
+    async def test_wide_images_are_cropped_to_a_square(self, alice_client, alice):
+        await upload(alice_client, image("PNG", size=(1200, 300)))
+
+        served = await alice_client.get(f"/users/{uid(alice)}/avatar")
+        assert served_size(served.content) == ("WEBP", (256, 256))
+
+    @pytest.mark.parametrize(
+        "data",
+        [b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, PNG[: len(PNG) // 2]],
+        ids=["signature-only", "cut-off"],
+    )
+    async def test_rejects_images_that_cannot_be_read(
+        self, alice_client, media_dir, data
+    ):
+        response = await upload(alice_client, data)
+
+        assert response.status_code == 400
+        assert response.json() == {
+            "detail": "This image could not be read. Try another file."
+        }
+        assert not (media_dir / "avatars").exists()
 
     async def test_sets_a_versioned_avatar_url(self, alice_client, alice):
         response = await upload(alice_client, PNG)
@@ -91,14 +127,14 @@ class TestUpload:
 
         assert first != second
         assert sorted(p.name for p in (media_dir / "avatars").iterdir()) == [
-            f"{uid(alice)}.jpg"
+            f"{uid(alice)}.webp"
         ]
 
     async def test_file_is_named_after_the_user(self, alice_client, alice, media_dir):
         await upload(alice_client, PNG, filename="../../../etc/evil.png")
 
         assert [p.name for p in (media_dir / "avatars").iterdir()] == [
-            f"{uid(alice)}.png"
+            f"{uid(alice)}.webp"
         ]
         assert not (media_dir.parent / "etc").exists()
 
@@ -108,7 +144,7 @@ class TestUpload:
         response = await bob_client.get(f"/users/{uid(alice)}/avatar")
 
         assert response.status_code == 200
-        assert response.content == PNG
+        assert served_size(response.content) == ("WEBP", (256, 256))
 
     @pytest.mark.parametrize(
         ("data", "content_type"),

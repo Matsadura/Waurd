@@ -4,6 +4,7 @@ Uses the fixtures in tests/conftest.py from the backend API test suite.
 """
 
 import uuid
+from io import BytesIO
 
 import pytest
 
@@ -13,6 +14,7 @@ pytest.importorskip(
     "backend.api.v1.endpoints.admin", reason="Roles are not merged into this branch"
 )
 
+from PIL import Image
 from sqlalchemy import func, select
 
 from backend.models import Friendship, FriendshipStatus, User, UserRole, UserStats
@@ -379,7 +381,12 @@ class TestDeleteUser:
 
 
 class TestRemoveAvatar:
-    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    @staticmethod
+    def png() -> bytes:
+        # a real image: uploads are decoded and resized
+        out = BytesIO()
+        Image.new("RGB", (8, 8)).save(out, "PNG")
+        return out.getvalue()
 
     @pytest.fixture(autouse=True)
     def media_dir(self, tmp_path, monkeypatch):
@@ -391,7 +398,7 @@ class TestRemoveAvatar:
         self, gm_client, alice_client, alice, media_dir
     ):
         await alice_client.put(
-            "/users/me/avatar", files={"file": ("a.png", self.PNG, "image/png")}
+            "/users/me/avatar", files={"file": ("a.png", self.png(), "image/png")}
         )
         assert list((media_dir / "avatars").iterdir())
 

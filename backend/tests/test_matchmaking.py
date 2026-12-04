@@ -212,6 +212,29 @@ class TestWorker:
 
         assert await matches(session_maker) == []
 
+    @pytest.mark.parametrize(
+        ("gap", "waited", "paired"),
+        [(300, 0, False), (300, 15, False), (300, 20, True), (700, 900, False)],
+    )
+    async def test_the_ranked_range_widens_with_the_wait(
+        self, make_user, login_as, redis, worker, session_maker, gap, waited, paired
+    ):
+        """The range starts at 200, grows 50 every 10 seconds of the longer
+        wait, and stops at 600."""
+        users = [await make_user(elo=elo) for elo in (1200, 1200 + gap)]
+        for user in users:
+            await join(await login_as(user))
+        key = f"matchmaking:user:{uid(users[0])}"
+        ticket = json.loads(await redis.get(key))
+        ticket["queued_at"] = (
+            datetime.now(UTC) - timedelta(seconds=waited)
+        ).isoformat()
+        await redis.set(key, json.dumps(ticket), ex=600)
+
+        await worker.process_queue_for_time_control(180)
+
+        assert len(await matches(session_maker)) == (1 if paired else 0)
+
     async def test_close_neighbours_are_not_starved(
         self, make_user, login_as, worker, session_maker
     ):

@@ -5,7 +5,7 @@
 	import { fly } from 'svelte/transition';
 	import { cubicInOut } from 'svelte/easing';
 
-	let scrollContainer: HTMLElement;
+	let scrollContainer = $state<HTMLElement | undefined>(undefined);
 
 	let isLeftActive = $state(false);
 	let isRightActive = $state(false);
@@ -36,51 +36,62 @@
 	<h2
 		class="mt-14 mb-4 px-4 text-center font-display text-2xl text-bone sm:text-3xl md:mt-20 md:text-4xl"
 	>
-		Drag and drop a glyph onto a Perk
+		Drag and drop a glyph onto a Perk to use
 	</h2>
 
 	<div
 		class="grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 px-3 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto] md:grid-rows-1 md:items-center md:gap-6 md:pr-20 md:pl-40"
 	>
 		<!-- Perks carousel -->
-		<div class="flex h-full min-h-0 min-w-0 items-center gap-2 overflow-hidden sm:gap-3">
-			<button
-				onclick={scrollLeft}
-				onanimationend={() => (isLeftActive = false)}
-				class="flex shrink-0 cursor-pointer text-3xl text-ash transition-colors select-none hover:text-warning-light md:text-5xl"
-				class:click-animation={isLeftActive}
-				style="--dir: -12px;"
-			>
-				◁
-			</button>
-
+		{#if arena.perks.length === 0}
 			<div
-				bind:this={scrollContainer}
-				class="flex h-full min-w-0 flex-1 snap-x snap-mandatory gap-6 overflow-x-auto border-y border-bronze/30 p-4 select-none md:gap-8 md:p-8"
+				class="flex h-full min-h-0 flex-col items-center justify-center border-y border-bronze/30 px-4 text-center"
 			>
-				{#each { length: 40 } as _, i}
-					<div
-						class={[
-							'flex h-full shrink-0 snap-center items-center justify-center text-4xl',
-							arena.overIndex === i ? 'suspanse-pulse' : ''
-						]}
-						{@attach arena.perkEl(i)}
-					>
-						<PerkFace artBackground={'' + i} />
-					</div>
-				{/each}
+				<p class="font-display text-3xl text-ash">No perks yet</p>
+				<p class="mt-2 text-lg text-ash/80">Cast a word to draft your first perk.</p>
 			</div>
+		{:else}
+			<div class="flex h-full min-h-0 min-w-0 items-center gap-2 overflow-hidden sm:gap-3">
+				<button
+					type="button"
+					onclick={scrollLeft}
+					onanimationend={() => (isLeftActive = false)}
+					class="flex shrink-0 cursor-pointer text-3xl text-ash transition-colors select-none hover:text-warning-light md:text-5xl"
+					class:click-animation={isLeftActive}
+					style="--dir: -12px;"
+				>
+					◁
+				</button>
 
-			<button
-				onclick={scrollRight}
-				onanimationend={() => (isRightActive = false)}
-				class="flex shrink-0 cursor-pointer text-3xl text-ash transition-colors select-none hover:text-warning-light md:text-5xl"
-				class:click-animation={isRightActive}
-				style="--dir: 12px;"
-			>
-				▷
-			</button>
-		</div>
+				<div
+					bind:this={scrollContainer}
+					class="flex h-full min-w-0 flex-1 snap-x snap-mandatory gap-6 overflow-x-auto border-y border-bronze/30 p-4 select-none md:gap-8 md:p-8"
+				>
+					{#each arena.perks as perk, i (perk.instance_id)}
+						<div
+							class={[
+								'flex h-full shrink-0 snap-center items-center justify-center text-4xl first:ml-auto last:mr-auto',
+								arena.overIndex === i ? 'suspanse-pulse' : ''
+							]}
+							{@attach arena.perkEl(i)}
+						>
+							<PerkFace {perk} />
+						</div>
+					{/each}
+				</div>
+
+				<button
+					type="button"
+					onclick={scrollRight}
+					onanimationend={() => (isRightActive = false)}
+					class="flex shrink-0 cursor-pointer text-3xl text-ash transition-colors select-none hover:text-warning-light md:text-5xl"
+					class:click-animation={isRightActive}
+					style="--dir: 12px;"
+				>
+					▷
+				</button>
+			</div>
+		{/if}
 
 		<Button
 			variant="secondary"
@@ -96,7 +107,7 @@
 	</div>
 
 	<div
-		class={['invisible pointer-events-none touch-none', FEEL.CardWidth]}
+		class={['pointer-events-none invisible touch-none', FEEL.CardWidth]}
 		style:aspect-ratio={FEEL.glyphAspectRatio}
 	></div>
 </div>

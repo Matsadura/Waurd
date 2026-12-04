@@ -1,21 +1,16 @@
 <script lang="ts">
 	import perkFrame from '#lib/assets/arena/Perk_frame.png';
-	import type { PerkRarity, PerkTarget, ServerPerk } from '#lib/utils/battleSocket.svelte.ts';
-	import { partialCheck } from 'valibot';
-
-	const TARGET_LABEL: Record<PerkTarget, string> = {
-		damage: 'Damage glyphs',
-		heal_defense: 'Heal & Defense glyphs',
-		any: 'Any glyph'
-	};
+	import type { OwnedPerk, ServerPerk } from '#lib/utils/battleSocket.svelte.ts';
 
 	let {
 		perk,
 		className
 	}: {
-		perk: ServerPerk;
+		perk: ServerPerk | OwnedPerk;
 		className?: string;
 	} = $props();
+
+	const durability = $derived('durability_left' in perk ? perk.durability_left : perk.durability);
 </script>
 
 <div class={['perk relative h-full font-body font-bold', className]}>
@@ -36,7 +31,7 @@
 	>
 		{perk.name}
 	</span>
-	<span class="duribility absolute text-center text-white">{perk.durability}</span>
+	<span class="duribility absolute text-center text-white">{durability ?? '0'}</span>
 	<span
 		class="rarity absolute flex items-center justify-center text-center font-display text-ink-900 uppercase text-shadow-md text-shadow-primary/80"
 	>
@@ -48,7 +43,9 @@
 		{perk.description}
 	</p>
 	<span class="divider absolute w-1/2"></span>
-	<q class="footer absolute font-normal text-ash">You miss 100% of the shots you didn't take </q>
+	<q class="footer absolute text-center font-normal text-ash"
+		>You miss 100% of the shots you didn't take
+	</q>
 </div>
 
 <style>
@@ -104,6 +101,7 @@
 	}
 
 	.footer {
+		background: red;
 		font-size: 5.2cqi;
 		top: 135cqi;
 		line-height: 1.15;

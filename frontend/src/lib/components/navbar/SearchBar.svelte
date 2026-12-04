@@ -21,7 +21,7 @@
 >
 	<svg
 		viewBox="0 0 24 24"
-		class="size-5 shrink-0 text-white/50 transition-colors
+		class="size-5 shrink-0 text-ash transition-colors
 			group-focus-within:text-accent"
 		fill="none"
 		stroke="currentColor"
@@ -40,7 +40,7 @@
 		aria-label="Search players"
 		placeholder="Find an opponent..."
 		class="w-full min-w-0 border-0 bg-transparent p-0
-			text-base text-text-primary/90
-			placeholder:text-white/50 focus:ring-0"
+			text-base text-bone
+			placeholder:text-ash focus:ring-0"
 	/>
 </form>

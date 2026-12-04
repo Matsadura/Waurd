@@ -6,7 +6,7 @@
 </script>
 
 <div class="mx-auto sm:w-full lg:container lg:px-4">
-	<Navbar user={data.user} />
+	<Navbar user={data.user} avatarUrl={data.avatarUrl} />
 
 	<main>
 		{@render children()}

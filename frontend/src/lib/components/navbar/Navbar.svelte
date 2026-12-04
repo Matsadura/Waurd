@@ -5,7 +5,7 @@
 	import MobileNav from './MobileNav.svelte';
 	import Button from '../ui/Button.svelte';
 
-	let { user }: { user: App.User | null } = $props();
+	let { user, avatarUrl }: { user: App.User | null; avatarUrl?: string } = $props();
 
 	const navLinks = [
 		{ href: '/play', label: 'PLAY', icon: 'gamepad-2' },
@@ -126,6 +126,7 @@
 			<ProfileMenu
 				bind:open={profileMenuOpen}
 				{username}
+				{avatarUrl}
 				{gameMaster}
 				ontoggle={toggleProfileMenu}
 			/>

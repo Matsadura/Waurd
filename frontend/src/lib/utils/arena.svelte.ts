@@ -19,7 +19,8 @@ export const FEEL = {
 	neighborPush: 70,
 	glyphAspectRatio: '16 / 25',
 	bounceDuration: 200, // time of bouncing of one glyph
-	bounceStagger: 60 // time to wait between glyphs
+	bounceStagger: 60, // time to wait between glyphs
+	draftDelay: 2000 // wait for HP/turn feedback animations before showing perk draft
 };
 
 export type activeView = 'slots' | 'perks' | 'draw' | 'discard';

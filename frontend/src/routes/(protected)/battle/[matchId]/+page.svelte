@@ -33,7 +33,22 @@
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
-	const showDraft = $derived(arena.draft !== null && !isBattleOver);
+	const hasDraft = $derived(arena.draft !== null && !isBattleOver);
+	let showDraft = $state(false);
+
+	$effect(() => {
+		if (hasDraft) {
+			const timer = setTimeout(() => {
+				showDraft = true;
+			}, FEEL.draftDelay);
+
+			return () => {
+				clearTimeout(timer);
+			};
+		} else {
+			showDraft = false;
+		}
+	});
 
 	$effect(() => {
 		if (data.match.status === 'ACTIVE' && isBattleOver) {

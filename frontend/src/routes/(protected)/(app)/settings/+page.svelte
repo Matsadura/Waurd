@@ -22,7 +22,7 @@
 </script>
 
 <svelte:head>
-	<title>Settings</title>
+	<title>Settings · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-4xl px-3 py-6 font-body text-bone sm:px-4">

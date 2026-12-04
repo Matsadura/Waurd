@@ -1,11 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { api, jsonPost, errorMessage } from '#lib/server/api.ts';
+import {
+	api,
+	jsonPost,
+	errorMessage,
+	forwardCookies,
+	SESSION_COOKIE,
+	CSRF_COOKIE
+} from '#lib/server/api.ts';
+import { takeReturnPath } from '#lib/server/return-path.ts';
 import * as v from 'valibot';
 import { registerSchema } from '#lib/schemas/register.ts';
 import type { Actions } from './$types';
 
 export const actions = {
-	default: async ({ request, fetch }) => {
+	default: async ({ request, fetch, cookies }) => {
 		const data = await request.formData();
 
 		const username = String(data.get('username') ?? '');
@@ -55,6 +63,17 @@ export const actions = {
 			});
 		}
 
-		redirect(303, '/login');
+		// sign the new player in, so they don't type it all again
+		const login = await fetch(
+			api('/auth/login'),
+			jsonPost({ email: result.output.email, password: result.output.password })
+		).catch(() => null);
+
+		if (login?.status === 200 && forwardCookies(login, cookies, [SESSION_COOKIE, CSRF_COOKIE])) {
+			redirect(303, takeReturnPath(cookies));
+		}
+
+		// the account exists either way; the login page says so
+		redirect(303, '/login?registered=1');
 	}
 } satisfies Actions;

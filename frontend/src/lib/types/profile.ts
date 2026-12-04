@@ -50,7 +50,7 @@ export type Perk = {
 	description: string;
 	quote?: string;
 	rarity: Rarity;
-	target: 'Power' | 'Skill' | 'Any';
+	target: 'Damage' | 'Heal or defense' | 'Any';
 	durability?: number; // missing means it never breaks
 	owned: boolean;
 };

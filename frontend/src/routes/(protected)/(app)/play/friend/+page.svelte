@@ -57,7 +57,7 @@
 </script>
 
 <svelte:head>
-	<title>Private Game</title>
+	<title>Private Game · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-md px-3 py-10 font-body text-bone sm:px-4">

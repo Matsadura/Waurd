@@ -10,6 +10,7 @@ import {
 	CSRF_COOKIE,
 	TWO_FACTOR_COOKIE
 } from '#lib/server/api.ts';
+import { takeReturnPath } from '#lib/server/return-path.ts';
 import type { Actions } from './$types';
 
 export const actions = {
@@ -72,6 +73,6 @@ export const actions = {
 			});
 		}
 
-		redirect(303, '/play');
+		redirect(303, takeReturnPath(cookies));
 	}
 } satisfies Actions;

@@ -20,7 +20,7 @@
 </script>
 
 <svelte:head>
-	<title>Terms of Service</title>
+	<title>Terms of Service · Waurd</title>
 	<meta
 		name="description"
 		content="Read the Terms of Service for Waurd, the player-versus-player word battle game."
@@ -60,7 +60,7 @@
 		aria-label="Table of contents"
 		class="mt-10 rounded-xl border border-white/10 bg-black/20 p-4 sm:mb-12 sm:p-6"
 	> -->
-	<Frame variant="double-border" >
+	<Frame variant="double-border">
 		<h2 class="mb-4 text-xl font-bold sm:text-2xl">Table of Contents</h2>
 
 		<ol class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 sm:gap-y-3">

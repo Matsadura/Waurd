@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>Requests · Profile</title>
+	<title>Requests · Profile · Waurd</title>
 </svelte:head>
 
 <h2 class="font-display text-2xl">Friend requests</h2>

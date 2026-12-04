@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { SESSION_COOKIE, TWO_FACTOR_COOKIE } from '#lib/server/api.ts';
+import { takeReturnPath } from '#lib/server/return-path.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ url, cookies }) => {
@@ -23,5 +24,5 @@ export const GET: RequestHandler = ({ url, cookies }) => {
 		redirect(303, '/login');
 	}
 
-	redirect(303, '/play');
+	redirect(303, takeReturnPath(cookies));
 };

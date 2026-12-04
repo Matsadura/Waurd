@@ -86,7 +86,7 @@
 </script>
 
 <svelte:head>
-	<title>Play</title>
+	<title>Play · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-7xl px-3 py-6 font-body text-bone sm:px-4">

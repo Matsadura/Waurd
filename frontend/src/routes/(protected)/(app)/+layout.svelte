@@ -5,9 +5,9 @@
 	let { data, children }: LayoutProps = $props();
 </script>
 
-<div class="mx-auto sm:w-full lg:container lg:px-4">
-	<Navbar user={data.user} avatarUrl={data.avatarUrl} />
+<Navbar user={data.user} avatarUrl={data.avatarUrl} notifications={data.notifications} />
 
+<div class="mx-auto sm:w-full lg:container lg:px-4">
 	<main>
 		{@render children()}
 	</main>

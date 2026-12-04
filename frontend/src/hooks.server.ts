@@ -3,6 +3,7 @@ import { BACKEND_URL } from '$app/env/private';
 import { PUBLIC_BACKEND_URL } from '$app/env/public';
 import { CSRF_COOKIE, SESSION_COOKIE, api } from '#lib/server/api.ts';
 import { error, redirect } from '@sveltejs/kit';
+import { rememberReturnPath } from '#lib/server/return-path.ts';
 
 const backendOrigin = new URL(BACKEND_URL).origin;
 const safeMethods = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
@@ -62,6 +63,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isProtected = event.route.id?.startsWith('/(protected)/');
 
 	if (isProtected && !event.locals.user) {
+		// bring them back here after they sign in
+		if (event.request.method === 'GET') {
+			rememberReturnPath(event.cookies, event.url);
+		}
 		redirect(303, '/login');
 	}
 

@@ -71,7 +71,7 @@
 </script>
 
 <svelte:head>
-	<title>Players · Admin</title>
+	<title>Players · Admin · Waurd</title>
 </svelte:head>
 
 {#if data.deleted}

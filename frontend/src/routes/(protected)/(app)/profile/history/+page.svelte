@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>Duels · Profile</title>
+	<title>Duels · Profile · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="duels">

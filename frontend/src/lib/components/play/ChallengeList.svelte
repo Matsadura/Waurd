@@ -15,6 +15,13 @@
 	let { challenges, pending, submit }: Props = $props();
 
 	const clockName = (seconds: number) => `${Math.round(seconds / 60)} min`;
+
+	// say what kind of duel it is before they accept
+	const modeName: Record<Challenge['mode'], string> = {
+		RANKED: 'ranked duel',
+		CASUAL: 'casual duel with perks',
+		CASUAL_NO_PERKS: 'casual duel without perks'
+	};
 </script>
 
 {#if challenges.length > 0}
@@ -28,9 +35,8 @@
 					<p>
 						<a href="/players/{challenge.fromId}" class="hover:text-accent">{challenge.from}</a>
 						<span class="text-ash">
-							wants a {clockName(challenge.seconds)} duel{challenge.mode === 'CASUAL_NO_PERKS'
-								? ' without perks'
-								: ''}.
+							wants a {clockName(challenge.seconds)}
+							{modeName[challenge.mode]}.
 						</span>
 					</p>
 					<div class="mt-2 flex gap-2">

@@ -31,6 +31,8 @@
 
 	// Redirected here after changing an email or password
 	let accountUpdated = $derived(page.url.searchParams.get('account_updated') === '1');
+	// Registered, but signing in right after did not work
+	let registered = $derived(page.url.searchParams.get('registered') === '1');
 
 	function handleGoogle() {
 		window.location.assign(`${PUBLIC_BACKEND_URL}/api/v1/auth/google`);
@@ -38,7 +40,7 @@
 </script>
 
 <svelte:head>
-	<title>Login</title>
+	<title>Login · Waurd</title>
 </svelte:head>
 
 <form method="POST" class="flex flex-col gap-5">
@@ -66,6 +68,9 @@
 
 	{#if accountUpdated && !form?.error}
 		<Notice variant="success">Your account was updated. Please log in again.</Notice>
+	{/if}
+	{#if registered && !form?.error}
+		<Notice variant="success">Your account is ready. Log in to start.</Notice>
 	{/if}
 
 	{#if form?.error || googleError}

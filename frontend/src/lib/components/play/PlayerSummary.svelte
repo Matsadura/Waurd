@@ -57,9 +57,9 @@
 		</Frame>
 		<Frame variant="double-border" class="px-1 py-2">
 			<dd class="font-display text-2xl tabular-nums">
-				{stats.winRate === null ? '-' : `${stats.winRate}%`}
+				{stats.winRate ?? 0}%
 			</dd>
-			<dt class="text-sm text-ash">Wins</dt>
+			<dt class="text-sm text-ash">Win rate</dt>
 		</Frame>
 	</dl>
 {/if}

@@ -124,7 +124,10 @@
 				</div>
 				<div class="ml-auto flex items-center gap-2 md:gap-3">
 					<CastButton />
-					<PerksButton />
+					<!-- duels without perks never draft any -->
+					{#if arena.battle.state?.perks !== false}
+						<PerksButton />
+					{/if}
 				</div>
 			</div>
 

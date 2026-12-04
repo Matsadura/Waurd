@@ -102,7 +102,8 @@ export class BattleSocket {
 		// NOTE(Ali): this function runs inside $effect, so make sure no state is readed.
 		const wsBase = PUBLIC_BACKEND_URL.replace(/^http/, 'ws');
 		const url = `${wsBase}/ws/matches/${battleId}`;
-		const retryDelays = [1000, 2000, 4000];
+		// about 31s in all: the server keeps a dropped player's seat for 30s (GRACE_SECONDS)
+		const retryDelays = [1000, 2000, 4000, 8000, 8000, 8000];
 		let socket: WebSocket | null = null;
 		let attempt = 0;
 		let graceTimer: ReturnType<typeof setInterval> | undefined;
@@ -133,7 +134,7 @@ export class BattleSocket {
 				try {
 					message = JSON.parse(event.data) as ServerMessage;
 				} catch {
-					this.error = 'Our server sent someting wierd, none could read. (uncorrect JSON)';
+					this.error = 'Our server sent something weird that none could read. (invalid JSON)';
 				}
 
 				if (message !== null) {
@@ -161,7 +162,7 @@ export class BattleSocket {
 						this.opponentGraceSeconds = null;
 						this.aborted = true;
 					} else {
-						this.error = 'Our server sent someting wierd, none could read. (unkown type)';
+						this.error = 'Our server sent something weird that none could read. (unknown type)';
 					}
 
 					if (this.opponentGraceSeconds === null) {

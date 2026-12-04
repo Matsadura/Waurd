@@ -30,7 +30,7 @@
 			<h2 class="font-display text-3xl tracking-wide text-bone sm:text-4xl md:text-5xl">
 				Choose a Perk
 			</h2>
-			<p class="text-md text-ash">Click a Perk to add to you draft</p>
+			<p class="text-md text-ash">Click a Perk to add to your deck</p>
 		</header>
 
 		{#if arena.battle.error}

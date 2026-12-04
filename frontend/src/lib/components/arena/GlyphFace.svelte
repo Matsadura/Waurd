@@ -64,7 +64,7 @@
 		late_bloomer: '3rd+ ×1.5',
 		long_word: '6+ Letters ×2',
 		onslaught: '+3 / Power',
-		lexicon: '+2 / Letter',
+		lexicon: '+2 / Letter after 2nd',
 		climber: '+3 / Before',
 		desperation: '≤30% HP ×2',
 		executioner: '≤40% Foe ×3',

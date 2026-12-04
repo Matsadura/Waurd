@@ -1,5 +1,10 @@
 import { getContext, setContext } from 'svelte';
-import { BattleSocket, type HandGlyph, type ServerGlyph } from './battleSocket.svelte';
+import {
+	BattleSocket,
+	type HandGlyph,
+	type OwnedPerk,
+	type ServerGlyph
+} from './battleSocket.svelte';
 
 type ElementList = (HTMLElement | undefined)[];
 
@@ -29,6 +34,7 @@ export class Arena {
 	glyphs = $derived<HandGlyph[]>(this.battle.state?.you.hand ?? []);
 	drawPile = $derived<ServerGlyph[]>(this.battle.state?.you.draw_pile ?? []);
 	discardPile = $derived<ServerGlyph[]>(this.battle.state?.you.discard_pile ?? []);
+	perks = $derived<OwnedPerk[]>(this.battle.state?.you.perks ?? []);
 	draft = $derived(this.battle.state?.you.draft ?? null);
 	slots = $state<(number | null)[]>(Array(this.slotCount).fill(null));
 	hand = $derived<HandGlyph[]>(this.glyphs.filter((g) => !this.slots.includes(g.position)));
@@ -46,16 +52,18 @@ export class Arena {
 	/* Turn & clocks */
 	turnNumber = $derived(this.battle.state?.turn ?? 0);
 	turn = $derived.by<'me' | 'opponent' | null>(() => {
-		if (this.battle.state === null ||
+		if (
+			this.battle.state === null ||
 			this.battle.state.turn === 0 ||
 			this.battle.state.winner !== null ||
-			this.battle.aborted) {
+			this.battle.aborted
+		) {
 			return null;
 		} else {
 			return this.battle.state.your_turn ? 'me' : 'opponent';
 		}
-	}
-	);
+	});
+
 	myTime = $derived(this.battle.state?.time_left?.you ?? 0);
 	opponentTime = $derived(this.battle.state?.time_left?.opponent ?? 0);
 
@@ -85,20 +93,6 @@ export class Arena {
 			this.phase = 'idle';
 		});
 
-		// Temporary: auto-pick the first offered perk
-		$effect(() => {
-			if (
-				this.turn === 'me' &&
-				this.draft !== null &&
-				this.battle.status === 'connected' &&
-				this.battle.error === null
-			) {
-				const firstPerk = this.draft.options[0];
-				const perkIds = firstPerk !== undefined ? [firstPerk.perk_id] : [];
-				this.battle.send({ type: 'SELECT_PERKS', perk_ids: perkIds });
-			}
-		});
-
 		// Shake slots when the server rejects an action
 		$effect(() => {
 			if (this.battle.error !== null) {
@@ -117,7 +111,9 @@ export class Arena {
 	castWord() {
 		const positions = this.slots.filter((position): position is number => position !== null);
 
-		if (this.turn !== 'me') {
+		if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
 			this.battle.error = "It's not your turn.";
 		} else if (this.battle.status !== 'connected') {
 			this.battle.error = 'Cannot cast word: not connected.';
@@ -131,7 +127,9 @@ export class Arena {
 	}
 
 	passTurn() {
-		if (this.turn !== 'me') {
+		if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
 			this.battle.error = "It's not your turn.";
 		} else if (this.battle.status !== 'connected') {
 			this.battle.error = 'Cannot pass turn: not connected.';
@@ -139,6 +137,41 @@ export class Arena {
 			this.phase = 'checking';
 			this.battle.error = null;
 			this.battle.send({ type: 'PASS_TURN' });
+		}
+	}
+
+	selectPerk(perkId: string) {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to pick from.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot select perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'SELECT_PERKS', perk_ids: [perkId] });
+		}
+	}
+
+	skipPerk() {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to skip.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot skip perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'SELECT_PERKS', perk_ids: [] });
+		}
+	}
+
+	rerollPerks() {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to reroll.';
+		} else if (this.draft.rerolls_left <= 0) {
+			this.battle.error = 'No rerolls left this match.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot reroll perks: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'REROLL_PERKS' });
 		}
 	}
 
@@ -259,7 +292,7 @@ export class Arena {
 	}
 }
 
-const KEY = Symbol('arena');
+const KEY = Symbol.for('arena');
 export const setArena = () => setContext(KEY, new Arena());
 export function getArena() {
 	const arena = getContext<Arena | undefined>(KEY);

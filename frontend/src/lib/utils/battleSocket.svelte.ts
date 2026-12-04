@@ -25,6 +25,7 @@ export type ServerPerk = {
 	description: string;
 	target: PerkTarget;
 	durability: number | null;
+	quote?: string | null;
 };
 
 export type OwnedPerk = ServerPerk & {
@@ -44,6 +45,7 @@ export type BattleState = {
 	winner: number | null;
 	you_won: boolean | null;
 	end_reason: EndReason | null;
+	perks?: boolean;
 	you: {
 		hp: number;
 		hand: HandGlyph[];

@@ -11,6 +11,7 @@
 	import CastButton from './CastButton.svelte';
 	import PassButton from './PassButton.svelte';
 	import PerksRack from '#lib/components/arena/PerksRack.svelte';
+	import PerkDraft from '#lib/components/arena/PerkDraft.svelte';
 	import PerksButton from './PerksButton.svelte';
 	import PlayerHUD from './PlayerHUD.svelte';
 	import TurnBanner from './TurnBanner.svelte';
@@ -32,6 +33,7 @@
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
+	const showDraft = $derived(arena.draft !== null && !isBattleOver);
 
 	$effect(() => {
 		if (data.match.status === 'ACTIVE' && isBattleOver) {
@@ -56,8 +58,10 @@
 	<div
 		class="arena-bg relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
 	>
-		<Hand />
-		<div class="contents" inert={arena.currentView === 'perks'}>
+		<div class="contents" inert={showDraft}>
+			<Hand />
+		</div>
+		<div class="contents" inert={arena.currentView === 'perks' || showDraft}>
 			<div
 				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-4 md:flex md:justify-between md:px-10"
 			>
@@ -137,6 +141,10 @@
 			<GlyphsList title="Draw pile" glyphs={arena.drawPile} />
 		{:else if arena.currentView === 'discard'}
 			<GlyphsList title="Discard pile" glyphs={arena.discardPile} />
+		{/if}
+
+		{#if showDraft}
+			<PerkDraft />
 		{/if}
 
 		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />

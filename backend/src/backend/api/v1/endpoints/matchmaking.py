@@ -91,6 +91,13 @@ async def join_queue(
     # 2. Add user to Redis matchmaking queue
     user_id_str = user_id_to_string(current_user.id)
     queue_store = MatchmakingQueueStore(redis)
+    if payload.mode == MatchMode.RANKED:
+        wait = await queue_store.ranked_lockout_seconds(user_id_str)
+        if wait:
+            raise BadRequestException(
+                "You turned down a ranked match. You can search for ranked "
+                f"again in {wait} seconds, or play Casual now."
+            )
     ticket = await queue_store.add_to_queue(
         user_id_str,
         payload.time_control_seconds,
@@ -111,8 +118,14 @@ async def leave_queue(
     current_user: User = Depends(get_current_user),
     queue_store: MatchmakingQueueStore = Depends(get_matchmaking_queue),
 ):
-    """Atomically removes user from the matchmaking queue and deletes their ticket."""
+    """Atomically removes user from the matchmaking queue and deletes their
+    ticket. Leaving while a match is found declines it."""
     user_id_str = user_id_to_string(current_user.id)
+    ticket = await queue_store.get_user_ticket(user_id_str)
+    if ticket and ticket.get("status") == "FOUND":
+        await queue_store.close_ready_check(ticket["ready_id"], user_id_str)
+        return {"detail": "Successfully removed from matchmaking queue"}
+
     cancelled = await queue_store.cancel_queue(
         user_id_str, payload.time_control_seconds
     )
@@ -163,7 +176,7 @@ async def get_queue_status(
     # 1. Check Redis first (user is still waiting in queue)
     ticket = await queue_store.get_user_ticket(user_id_str)
     if ticket:
-        return QueueTicketResponse(**ticket)
+        return await _ticket_response(queue_store, ticket)
 
     # 2. Not in Redis -> check MySQL for an ACTIVE or WAITING match
     match_repo = MatchRepository(db)
@@ -186,6 +199,59 @@ async def get_queue_status(
         )
 
     raise EntityNotFoundException("No active matchmaking ticket or match found.")
+
+
+async def _ticket_response(
+    queue_store: MatchmakingQueueStore, ticket: dict
+) -> QueueTicketResponse:
+    """A ticket, with who has accepted while its ready check is open."""
+    response = QueueTicketResponse(**ticket)
+    if ticket.get("status") == "FOUND":
+        check = await queue_store.get_ready_check(ticket["ready_id"]) or {}
+        mine = "a1" if check.get("p1") == ticket["user_id"] else "a2"
+        theirs = "a2" if mine == "a1" else "a1"
+        response.you_accepted = check.get(mine) == "1"
+        response.opponent_accepted = check.get(theirs) == "1"
+    return response
+
+
+@router.post(
+    "/ready/accept",
+    response_model=QueueTicketResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Accept the match found for you",
+)
+async def accept_match(
+    current_user: User = Depends(get_current_user),
+    queue_store: MatchmakingQueueStore = Depends(get_matchmaking_queue),
+):
+    """The match starts once both players accept (within a second or so); poll
+    GET /matchmaking/status for MATCHED. 404 when there is nothing to accept:
+    the time ran out or the other player declined."""
+    user_id_str = user_id_to_string(current_user.id)
+    if not await queue_store.accept_ready(user_id_str):
+        raise EntityNotFoundException("There is no match to accept anymore.")
+    ticket = await queue_store.get_user_ticket(user_id_str)
+    return await _ticket_response(queue_store, ticket)
+
+
+@router.post(
+    "/ready/decline",
+    status_code=status.HTTP_200_OK,
+    summary="Decline the match found for you",
+)
+async def decline_match(
+    current_user: User = Depends(get_current_user),
+    queue_store: MatchmakingQueueStore = Depends(get_matchmaking_queue),
+):
+    """You leave the queue (ranked: and can't queue for ranked for a short
+    while). Your opponent goes back to the queue if they had accepted."""
+    user_id_str = user_id_to_string(current_user.id)
+    ticket = await queue_store.get_user_ticket(user_id_str)
+    if not ticket or ticket.get("status") != "FOUND":
+        raise EntityNotFoundException("There is no match to decline.")
+    await queue_store.close_ready_check(ticket["ready_id"], user_id_str)
+    return {"detail": "Match declined."}
 
 
 async def _open_lobby(

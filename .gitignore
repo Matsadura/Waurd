@@ -202,9 +202,3 @@ __marimo__/
 
 .vscode
 node_modules/
-
-# ELK certificates and private keys
-*.key
-*.crt
-*.csr
-*.srl

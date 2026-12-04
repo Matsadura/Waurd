@@ -68,3 +68,18 @@ class PublicPlayerResponse(BaseModel):
     @classmethod
     def serialize_id(cls, value: bytes | str) -> str:
         return user_id_to_string(value)
+
+
+class PlayerSearchItem(BaseModel):
+    """One search result: enough to show a row and open the profile."""
+
+    id: str
+    username: str
+    avatar_url: str | None = None
+    level: int
+    rating_elo: int | None = Field(None, description="Null before the first duel")
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def serialize_id(cls, value: bytes | str) -> str:
+        return user_id_to_string(value)

@@ -135,7 +135,7 @@
 
 		<Divider class="my-4" />
 		<div class="px-4">
-			<SearchBar mobile />
+			<SearchBar mobile onsearch={closeMenu} />
 		</div>
 	</div>
 </nav>

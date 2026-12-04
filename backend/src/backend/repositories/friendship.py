@@ -1,6 +1,7 @@
 from backend.models.friendship import Friendship, FriendshipStatus
 from backend.models.user import User
 from backend.repositories.base import BaseRepository
+from backend.repositories.user import escape_like
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,11 +54,9 @@ class FriendshipRepository(BaseRepository[Friendship]):
         )
         conditions = [Friendship.status == FriendshipStatus.ACCEPTED]
         if query:
-            # % and _ in a username are letters to find, not wildcards
-            escaped = (
-                query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(
+                User.username.ilike(f"%{escape_like(query)}%", escape="\\")
             )
-            conditions.append(User.username.ilike(f"%{escaped}%", escape="\\"))
 
         count_stmt = (
             select(func.count())

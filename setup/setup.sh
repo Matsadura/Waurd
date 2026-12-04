@@ -1,75 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-# Generate the Certificate Authority (CA) if it does not already exist.
-# Prepare the archive directory permissions and protect generated private files.
-# Use a temporary workspace to generate and extract the CA files,
-# then copy the CA certificate and private key into the persistent /ca directory.
-
-if [[ ${1:-} == certs ]]; then
-    chown 1000:0 /archive
-    chmod 700 /archive
-    umask 077
-
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-
-    new_ca=false
-
-    if [[ ! -s /ca/ca.key || ! -s /ca/ca.crt ]]; then
-        new_ca=true
-        bin/elasticsearch-certutil ca --silent --pem --out "$work/ca.zip"
-        unzip -q "$work/ca.zip" -d "$work"
-        cp "$work/ca/"* /ca/
-    fi
-
-    # Generate certificates only when a service is missing one.
-    for service in elasticsearch kibana; do
-        dir="/certs/$service"
-
-        if [[ "$new_ca" == true || ! -s "$dir/$service.crt" || ! -s "$dir/$service.key" ]]; then
-            if [[ ! -f "$work/leaves.zip" ]]; then
-                bin/elasticsearch-certutil cert --silent --pem --in /setup/instances.yml \
-                    --ca-cert /ca/ca.crt --ca-key /ca/ca.key --out "$work/leaves.zip"
-                unzip -q "$work/leaves.zip" -d "$work"
-            fi
-
-            cp "$work/$service/$service.key" "$dir/"
-            cp "$work/$service/$service.crt" "$dir/"
-        fi
-
-        cp /ca/ca.crt "$dir/ca.crt"
-        chown 1000:0 "$dir/"*.key
-        chmod 600 "$dir/"*.key
-        chmod 644 "$dir/"*.crt
-    done
-
-    # Generate Logstash's TLS certificate and distribute the CA certificate to trusted services.
-    if [[ "$new_ca" == true || ! -s /certs/logstash/logstash.p12 ]]; then
-        bin/elasticsearch-certutil cert --silent --name logstash \
-            --dns logstash,localhost --ip 127.0.0.1 --pass "$LOGSTASH_KEYSTORE_PASSWORD" \
-            --ca-cert /ca/ca.crt --ca-key /ca/ca.key --out "$work/logstash.p12"
-
-        cp "$work/logstash.p12" /certs/logstash/
-    fi
-
-    chown 1000:0 /certs/logstash/logstash.p12
-    chmod 600 /certs/logstash/logstash.p12
-
-    cp /ca/ca.crt /certs/logstash/ca.crt
-    chmod 644 /certs/logstash/ca.crt
-
-    cp /ca/ca.crt /trust/ca.crt
-    chmod 644 /trust/ca.crt
-
-    exit 0
-fi
-
-# Send authenticated HTTPS requests and display the response body if a request fails
+# Send authenticated HTTP requests and display the response body if a request fails
 request() {
     local output
 
-    if ! output=$(curl --silent --show-error --fail-with-body --max-time 30 --cacert /trust/ca.crt \
+    if ! output=$(curl --silent --show-error --fail-with-body --max-time 30 \
         -u "elastic:$ELASTIC_PASSWORD" -H 'Content-Type: application/json' -H 'kbn-xsrf: setup' "$@"); then
         printf '%s\n' "$output" >&2
         return 1
@@ -80,14 +16,14 @@ request() {
 es() {
     local path=$1
     shift
-    request "https://elasticsearch:9200/$path" "$@"
+    request "http://elasticsearch:9200/$path" "$@"
 }
 
 # Send requests to Kibana.
 kb() {
     local path=$1
     shift
-    request "https://kibana:5601/$path" "$@"
+    request "http://kibana:5601/$path" "$@"
 }
 
 # Update Kibana's password

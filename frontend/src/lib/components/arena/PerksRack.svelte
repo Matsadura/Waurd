@@ -44,8 +44,9 @@
 	</h2>
 
 	<div
-		class="grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 px-3 sm:px-6 md:grid-cols-[minmax(0,1fr)_auto] md:grid-rows-1 md:items-center md:gap-6 md:px-10 lg:px-16"
+		class="grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 px-3 sm:px-6 md:grid-cols-[7rem_minmax(0,1fr)_7rem] md:grid-rows-1 md:items-center md:gap-6 md:px-10 lg:px-16"
 	>
+		<div class="hidden md:block" aria-hidden="true"></div>
 		<!-- Perks pages -->
 		{#if arena.perks.length === 0}
 			<div
@@ -122,7 +123,7 @@
 			variant="secondary"
 			outline
 			size="lg"
-			class="mb-2 justify-self-center md:mb-4 md:self-end"
+			class="mb-2 justify-self-center md:mb-4 md:self-end md:justify-self-end"
 			onclick={() => {
 				arena.currentView = 'slots';
 			}}

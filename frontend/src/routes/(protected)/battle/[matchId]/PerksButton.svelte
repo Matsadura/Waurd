@@ -3,6 +3,7 @@
 	import { getArena } from '#lib/utils/arena.svelte.ts';
 
 	const arena = getArena();
+	const count = $derived(arena.perks.length);
 </script>
 
 <Button
@@ -10,7 +11,8 @@
 	outline
 	size="md"
 	onclick={() => arena.showPerksView()}
-	class="md:px-7 md:py-2.5 md:text-xl"
+	class="tabular-nums md:px-7 md:py-2.5 md:text-xl"
 >
-	Perks
+	{count}
+	{count === 1 ? 'Perk' : 'Perks'}
 </Button>

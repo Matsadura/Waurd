@@ -176,6 +176,27 @@ export class Arena {
 		}
 	}
 
+	applyPerk(perkIndex: number, position: number) {
+		const perk = this.perks[perkIndex];
+
+		if (perk === undefined) {
+			this.battle.error = 'Selected perk is no longer available.';
+		} else if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
+			this.battle.error = "It's not your turn.";
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot apply perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({
+				type: 'APPLY_PERK',
+				perk_instance_id: perk.instance_id,
+				position
+			});
+		}
+	}
+
 	#register(list: ElementList, i: number) {
 		return (el: HTMLElement) => {
 			list[i] = el;
@@ -249,21 +270,31 @@ export class Arena {
 	 * Should be called while moving card using mouse or finger?
 	 */
 	dragOver(x: number, y: number) {
-		const elements = this.currentView === 'perks' ? this.#perksEls : this.#slotEls;
-
 		let best = -1;
-		let bestDist = Infinity;
 
-		elements.forEach((el, i) => {
-			if (el) {
-				const r = el.getBoundingClientRect();
-				const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-				if (d < r.height * 0.9 && d < bestDist) {
-					best = i;
-					bestDist = d;
+		if (this.currentView === 'perks') {
+			const pad = 12;
+			this.#perksEls.forEach((el, i) => {
+				if (el) {
+					const r = el.getBoundingClientRect();
+					if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) {
+						best = i;
+					}
 				}
-			}
-		});
+			});
+		} else {
+			let bestDist = Infinity;
+			this.#slotEls.forEach((el, i) => {
+				if (el) {
+					const r = el.getBoundingClientRect();
+					const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+					if (d < r.height * 0.9 && d < bestDist) {
+						best = i;
+						bestDist = d;
+					}
+				}
+			});
+		}
 		this.overIndex = best;
 	}
 
@@ -278,7 +309,9 @@ export class Arena {
 				this.remove(position);
 			}
 		} else if (this.currentView === 'perks') {
-			console.log('You used perks number', this.overIndex);
+			if (this.overIndex >= 0) {
+				this.applyPerk(this.overIndex, position);
+			}
 		}
 		this.overIndex = -1;
 	}

@@ -2,6 +2,7 @@
 	import { device } from '#lib/components/arena/device.svelte.ts';
 	import PerkFace from '#lib/components/arena/PerkFace.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Notice from '#lib/components/ui/Notice.svelte';
 	import { FEEL, getArena } from '#lib/utils/arena.svelte.ts';
 	import { cubicInOut } from 'svelte/easing';
 	import { fly } from 'svelte/transition';
@@ -42,6 +43,14 @@
 	>
 		Drag and drop a glyph onto a Perk to use
 	</h2>
+
+	{#if arena.battle.error}
+		{#key arena.battle.error}
+			<div class="error-flicker mb-2 shrink-0 px-4 text-center">
+				<Notice variant="danger">{arena.battle.error}</Notice>
+			</div>
+		{/key}
+	{/if}
 
 	<div
 		class="grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 px-3 sm:px-6 md:grid-cols-[7rem_minmax(0,1fr)_7rem] md:grid-rows-1 md:items-center md:gap-6 md:px-10 lg:px-16"
@@ -163,6 +172,22 @@
 		animation: spring 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 
+	.error-flicker {
+		animation: error-flicker 450ms ease-in-out;
+	}
+
+	@keyframes error-flicker {
+		0%,
+		50%,
+		100% {
+			opacity: 1;
+		}
+		25%,
+		75% {
+			opacity: 0.15;
+		}
+	}
+
 	@keyframes spring {
 		0%,
 		100% {
@@ -170,6 +195,12 @@
 		}
 		40% {
 			transform: scale(0.65) translateX(var(--dir));
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.error-flicker {
+			animation: none;
 		}
 	}
 </style>

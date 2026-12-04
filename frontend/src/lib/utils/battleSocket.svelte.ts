@@ -25,6 +25,7 @@ export type ServerPerk = {
 	description: string;
 	target: PerkTarget;
 	durability: number | null;
+	quote?: string | null;
 };
 
 export type OwnedPerk = ServerPerk & {
@@ -44,6 +45,7 @@ export type BattleState = {
 	winner: number | null;
 	you_won: boolean | null;
 	end_reason: EndReason | null;
+	perks?: boolean;
 	you: {
 		hp: number;
 		hand: HandGlyph[];
@@ -99,89 +101,117 @@ export class BattleSocket {
 	connect(battleId: string) {
 		// NOTE(Ali): this function runs inside $effect, so make sure no state is readed.
 		const wsBase = PUBLIC_BACKEND_URL.replace(/^http/, 'ws');
-		const socket = new WebSocket(`${wsBase}/ws/matches/${battleId}`);
+		const url = `${wsBase}/ws/matches/${battleId}`;
+		// about 31s in all: the server keeps a dropped player's seat for 30s (GRACE_SECONDS)
+		const retryDelays = [1000, 2000, 4000, 8000, 8000, 8000];
+		let socket: WebSocket | null = null;
+		let attempt = 0;
 		let graceTimer: ReturnType<typeof setInterval> | undefined;
+		let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
-		this.#socket = socket;
 		this.status = 'connecting';
 		this.state = null;
 		this.error = null;
 		this.aborted = false;
 		this.opponentGraceSeconds = null;
 
-		socket.onopen = () => {
-			this.status = 'connected';
-			this.error = null;
-		};
+		const open = () => {
+			const nextSocket = new WebSocket(url);
+			socket = nextSocket;
+			this.#socket = nextSocket;
+			this.status = 'connecting';
 
-		socket.onmessage = (event) => {
-			let message: ServerMessage | null = null;
+			nextSocket.onopen = () => {
+				attempt = 0;
+				this.status = 'connected';
+				this.error = null;
+				this.opponentGraceSeconds = null;
+			};
 
-			try {
-				message = JSON.parse(event.data) as ServerMessage;
-			} catch {
-				this.error = 'Received unreadable message from server.';
-			}
+			nextSocket.onmessage = (event) => {
+				let message: ServerMessage | null = null;
 
-			if (message !== null) {
-				if (message.type === 'STATE') {
-					this.state = message;
-					this.error = null;
-					if (message.winner !== null) {
-						this.opponentGraceSeconds = null;
-					}
-				} else if (message.type === 'ACTION_REJECTED') {
-					this.error = message.reason;
-				} else if (message.type === 'OPPONENT_DISCONNECTED') {
-					clearInterval(graceTimer);
-					this.opponentGraceSeconds = message.grace_seconds;
-					graceTimer = setInterval(() => {
-						if (this.opponentGraceSeconds !== null && this.opponentGraceSeconds > 0) {
-							this.opponentGraceSeconds -= 1;
-						} else {
-							clearInterval(graceTimer);
+				try {
+					message = JSON.parse(event.data) as ServerMessage;
+				} catch {
+					this.error = 'Our server sent something weird that none could read. (invalid JSON)';
+				}
+
+				if (message !== null) {
+					if (message.type === 'STATE') {
+						this.state = message;
+						this.error = null;
+						if (message.winner !== null) {
+							this.opponentGraceSeconds = null;
 						}
-					}, 1000);
-				} else if (message.type === 'OPPONENT_RECONNECTED') {
-					this.opponentGraceSeconds = null;
-				} else if (message.type === 'MATCH_ABORTED') {
-					this.opponentGraceSeconds = null;
-					this.aborted = true;
+					} else if (message.type === 'ACTION_REJECTED') {
+						this.error = message.reason;
+					} else if (message.type === 'OPPONENT_DISCONNECTED') {
+						clearInterval(graceTimer);
+						this.opponentGraceSeconds = message.grace_seconds;
+						graceTimer = setInterval(() => {
+							if (this.opponentGraceSeconds !== null && this.opponentGraceSeconds > 0) {
+								this.opponentGraceSeconds -= 1;
+							} else {
+								clearInterval(graceTimer);
+							}
+						}, 1000);
+					} else if (message.type === 'OPPONENT_RECONNECTED') {
+						this.opponentGraceSeconds = null;
+					} else if (message.type === 'MATCH_ABORTED') {
+						this.opponentGraceSeconds = null;
+						this.aborted = true;
+					} else {
+						this.error = 'Our server sent something weird that none could read. (unknown type)';
+					}
+
+					if (this.opponentGraceSeconds === null) {
+						clearInterval(graceTimer);
+					}
+				}
+			};
+
+			nextSocket.onerror = () => {
+				this.error = 'WebSocket connection error.';
+			};
+
+			nextSocket.onclose = (event) => {
+				clearInterval(graceTimer);
+				this.#socket = null;
+				socket = null;
+
+				const gameOver = this.aborted || (this.state !== null && this.state.winner !== null);
+				const shouldReconnect =
+					!gameOver && event.code !== 1000 && event.code !== 4401 && attempt < retryDelays.length;
+
+				if (shouldReconnect) {
+					const delay = retryDelays[attempt];
+					attempt += 1;
+					this.status = 'connecting';
+					this.error = `The road to the server has been lost, and we shall try again in ${delay / 1000}s...`;
+					reconnectTimer = setTimeout(open, delay);
 				} else {
-					this.error = 'Received unknown message from server.';
+					this.status = 'closed';
+					if (event.code !== 1000 && !gameOver) {
+						this.error = `The road to the server has been lost. Refresh this page and ride again, and if the fault is ours, this battle shall be abandoned.`;
+					}
 				}
-
-				if (this.opponentGraceSeconds === null) {
-					clearInterval(graceTimer);
-				}
-			}
+			};
 		};
 
-		socket.onerror = () => {
-			this.error = 'WebSocket connection error.';
-		};
-
-		socket.onclose = (event) => {
-			clearInterval(graceTimer);
-			this.status = 'closed';
-			this.#socket = null;
-
-			if (event.code !== 1000 && !this.aborted) {
-				if (this.state === null) {
-					this.error = `Could not connect to battle (code ${event.code}).`;
-				} else if (this.state.winner === null) {
-					this.error = `Connection closed (code ${event.code}).`;
-				}
-			}
-		};
+		open();
 
 		return () => {
 			clearInterval(graceTimer);
-			socket.onopen = null;
-			socket.onmessage = null;
-			socket.onerror = null;
-			socket.onclose = null;
-			socket.close(1000);
+			clearTimeout(reconnectTimer);
+			if (socket !== null) {
+				socket.onopen = null;
+				socket.onmessage = null;
+				socket.onerror = null;
+				socket.onclose = null;
+				socket.close(1000);
+				socket = null;
+			}
 			this.#socket = null;
 		};
 	}

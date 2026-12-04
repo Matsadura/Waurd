@@ -7,7 +7,7 @@
 
 	const END_REASONS: Record<string, string> = {
 		HEALTH_DEPLETED: 'health went to zero',
-		TIMEOUT: 'run out of time',
+		TIMEOUT: 'ran out of time',
 		RESIGNATION: 'resigned',
 		DISCONNECT: 'disconnected'
 	};

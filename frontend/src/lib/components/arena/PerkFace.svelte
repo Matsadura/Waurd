@@ -1,41 +1,59 @@
 <script lang="ts">
 	import perkFrame from '#lib/assets/arena/Perk_frame.png';
+	import type { OwnedPerk, ServerPerk } from '#lib/utils/battleSocket.svelte.ts';
 
-	let { artBackground = '' } = $props();
+	let {
+		perk,
+		className
+	}: {
+		perk: ServerPerk | OwnedPerk;
+		className?: string;
+	} = $props();
+
+	const durability = $derived('durability_left' in perk ? perk.durability_left : perk.durability);
 </script>
 
-<div class="perk relative h-full font-serif font-bold">
+<div class={['perk relative h-full font-body font-bold', className]}>
 	<div
-		class="art absolute bg-cover bg-center"
-		style:background-image={`url('https://cataas.com/avatar/${artBackground}?format=webp')`}
+		class="art absolute bg-ink-900 bg-cover bg-center"
+		style:background-image={`url('https://cataas.com/avatar/changeme?format=webp')`}
 	></div>
-	<img src={perkFrame} alt="park frame" class="absolute select-none" draggable="false" />
+	<img
+		src={perkFrame}
+		alt=""
+		aria-hidden="true"
+		class="absolute inset-0 h-full w-full select-none"
+		draggable="false"
+	/>
 
 	<span
-		class="title absolute text-center font-kreon text-white text-shadow-lg text-shadow-taupe-300/90"
+		class="title absolute flex items-center justify-center text-center font-display text-orange-950 uppercase text-shadow-md text-shadow-orange-900/60"
 	>
-		Blood for Blood</span
-	>
-	<span class="duribility absolute text-center text-white">4</span>
+		{perk.name}
+	</span>
+	<span class="duribility absolute text-center text-white">{durability ?? '0'}</span>
 	<span
-		class="rarity absolute text-center font-kreon text-white uppercase text-shadow-sm text-shadow-taupe-300/80"
-		>Uncommon</span
+		class="rarity absolute flex items-center justify-center text-center font-display text-ink-900 uppercase text-shadow-md text-shadow-primary/80"
 	>
+		{perk.rarity}
+	</span>
 	<p
-		class="desc absolute text-center font-kreon font-normal text-white text-shadow-green-950 text-shadow-sm"
+		class="desc font-start absolute flex items-center justify-center text-center font-normal text-red-100 text-shadow-gray-950/60 text-shadow-md"
 	>
-		Transform this glyph into "RE" and increase its effect value by 5.
+		{perk.description}
 	</p>
 	<span class="divider absolute w-1/2"></span>
-	<q class="quote absolute font-normal text-gray-200">You miss 100% of the shots you didn't take</q>
+	<q class="footer absolute text-center font-normal text-ash"
+		>You miss 100% of the shots you didn't take
+	</q>
 </div>
 
 <style>
 	.perk {
 		container-type: inline-size;
-		/* font-family: 'Times New Roman', Times, serif; */
 		aspect-ratio: 13 / 21;
 	}
+
 	.art {
 		width: 78cqi;
 		height: 62cqi;
@@ -44,12 +62,12 @@
 	}
 
 	.title {
-		font-size: 7cqi;
-		color: #361f1c;
-		top: 15cqi;
+		font-size: 6.2cqi;
+		top: 13cqi;
+		height: 11cqi;
 		line-height: 1;
-		left: 26cqi;
-		width: 15ch;
+		left: 31cqi;
+		width: 46cqi;
 	}
 	.duribility {
 		font-size: 16cqi;
@@ -60,32 +78,34 @@
 	}
 
 	.rarity {
-		font-size: 6cqi;
-		color: #392a1f;
-		top: 85.5cqi;
-		left: 30.5cqi;
-		width: 10cap;
+		font-size: 5.5cqi;
+		top: 84cqi;
+		height: 10cqi;
+		left: 27cqi;
+		width: 46cqi;
 	}
 
 	.desc {
-		font-size: 5.5cqi;
+		font-size: 6.2cqi;
 		line-height: 1.1;
-		top: 105cqi;
-		left: 15cqi;
-		width: 19cap;
+		top: 100cqi;
+		height: 30cqi;
+		left: 16cqi;
+		width: 72cqi;
 	}
 
 	.divider {
-		border-top: 0.2cqi dashed rgba(192, 192, 9, 0.507);
+		border-top: 0.2cqi solid rgba(192, 192, 9, 0.4);
 		top: 132cqi;
-		left: 18cqi;
+		left: 25cqi;
 	}
 
-	q {
-		font-size: 5cqi;
+	.footer {
+		background: red;
+		font-size: 5.2cqi;
 		top: 135cqi;
-		line-height: 1;
-		left: 17cqi;
-		width: 30ch;
+		line-height: 1.15;
+		left: 15cqi;
+		width: 70cqi;
 	}
 </style>

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { FEEL, getArena, setArena } from '#lib/utils/arena.svelte.ts';
 	import './layout.css';
@@ -8,17 +7,18 @@
 	import Slots from './Slots.svelte';
 	import Hand from './Hand.svelte';
 	import PileButton from './PileButton.svelte';
+	import AbandonButton from './AbandonButton.svelte';
 	import CastButton from './CastButton.svelte';
 	import PassButton from './PassButton.svelte';
 	import PerksRack from '#lib/components/arena/PerksRack.svelte';
+	import PerkDraft from '#lib/components/arena/PerkDraft.svelte';
 	import PerksButton from './PerksButton.svelte';
 	import PlayerHUD from './PlayerHUD.svelte';
 	import TurnBanner from './TurnBanner.svelte';
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
-	import Button from '#lib/components/ui/Button.svelte';
 	import Notice from '#lib/components/ui/Notice.svelte';
 
-	let { data, form } = $props();
+	let { data } = $props();
 
 	setArena();
 	const arena = getArena();
@@ -30,10 +30,25 @@
 	});
 
 	let showDebugInfo = $state(false);
-	let abandoning = $state(false);
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
+	const hasDraft = $derived(arena.draft !== null && !isBattleOver);
+	let showDraft = $state(false);
+
+	$effect(() => {
+		if (hasDraft) {
+			const timer = setTimeout(() => {
+				showDraft = true;
+			}, FEEL.draftDelay);
+
+			return () => {
+				clearTimeout(timer);
+			};
+		} else {
+			showDraft = false;
+		}
+	});
 
 	$effect(() => {
 		if (data.match.status === 'ACTIVE' && isBattleOver) {
@@ -52,27 +67,18 @@
 			};
 		}
 	});
-
-	const handleAbandon: SubmitFunction = () => {
-		abandoning = true;
-		return async ({ update }) => {
-			try {
-				await update();
-			} finally {
-				abandoning = false;
-			}
-		};
-	};
 </script>
 
 {#if data.match.status === 'ACTIVE'}
 	<div
 		class="arena-bg relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
 	>
-		<Hand />
-		<div class="contents" inert={arena.currentView === 'perks'}>
+		<div class="contents" inert={showDraft}>
+			<Hand />
+		</div>
+		<div class="contents" inert={arena.currentView === 'perks' || showDraft}>
 			<div
-				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-12 md:flex md:justify-between md:px-10 md:pt-4"
+				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-4 md:flex md:justify-between md:px-10"
 			>
 				<PlayerHUD
 					name={data.players.me.name}
@@ -99,11 +105,7 @@
 				/>
 			</div>
 
-			{#if form?.error}
-				<div class="error-flicker mb-4 text-center">
-					<Notice variant="danger" class="mx-auto mt-2">{form.error}</Notice>
-				</div>
-			{:else if arena.battle.error}
+			{#if arena.battle.error}
 				{#key arena.battle.error}
 					<div class="error-flicker mb-4 text-center">
 						<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
@@ -114,11 +116,19 @@
 			<Slots />
 
 			<div
-				class="mt-5 flex flex-wrap items-center justify-center gap-2 px-3 md:mt-4 md:mr-10 md:justify-end md:gap-3 lg:mr-32"
+				class="mx-auto mt-5 flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-3 md:mt-4 md:gap-3 md:px-4"
 			>
-				<CastButton />
-				<PassButton />
-				<PerksButton />
+				<div class="flex items-center gap-2 md:gap-3">
+					<AbandonButton {isBattleOver} />
+					<PassButton />
+				</div>
+				<div class="ml-auto flex items-center gap-2 md:gap-3">
+					<CastButton />
+					<!-- duels without perks never draft any -->
+					{#if arena.battle.state?.perks !== false}
+						<PerksButton />
+					{/if}
+				</div>
 			</div>
 
 			<div class="flex w-dvw items-end justify-between px-3 pb-2 sm:px-6 md:px-8 md:pb-5">
@@ -151,23 +161,11 @@
 			<GlyphsList title="Discard pile" glyphs={arena.discardPile} />
 		{/if}
 
-		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />
+		{#if showDraft}
+			<PerkDraft />
+		{/if}
 
-		<form
-			method="POST"
-			use:enhance={handleAbandon}
-			class="absolute top-2 left-1/2 z-50 -translate-x-1/2 md:top-4"
-		>
-			<Button
-				type="submit"
-				variant={isBattleOver ? 'secondary' : 'danger'}
-				outline
-				size="sm"
-				loading={abandoning}
-			>
-				{isBattleOver ? 'Back to Play' : 'Abandon'}
-			</Button>
-		</form>
+		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />
 
 		<button
 			class="absolute bottom-2 left-2 z-50 rounded-sm border border-bronze/40 bg-ink-950/80 px-2 py-1 text-xs text-ash hover:text-bone md:bottom-4 md:left-4"
@@ -193,7 +191,7 @@
 		{/if}
 	</div>
 {:else}
-	<BattleResult match={data.match} casts={data.casts} myId={data.user.id} />
+	<BattleResult match={data.match} casts={data.casts} myId={data.user?.id ?? ''} />
 {/if}
 
 <style>

@@ -10,7 +10,7 @@
 {#if arena.turn !== null}
 	{#key arena.turnNumber}
 		<div
-			class="banner pointer-events-none absolute inset-x-0 top-1/3 z-30 overflow-hidden py-4 text-center md:py-6"
+			class="banner pointer-events-none absolute inset-x-0 top-1/3 z-50 overflow-hidden py-4 text-center md:py-6"
 			data-turn={arena.turn}
 		>
 			<div class="light-swap"></div>
@@ -34,8 +34,8 @@
 		background: linear-gradient(
 			90deg,
 			transparent 0%,
-			rgb(4 22 15 / 82%) 18%,
-			rgb(4 22 15 / 82%) 82%,
+			rgba(42, 19, 1, 0.82) 18%,
+			rgba(34, 9, 1, 0.82) 82%,
 			transparent 100%
 		);
 		animation: banner-wrap 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;

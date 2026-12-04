@@ -1,5 +1,10 @@
 import { getContext, setContext } from 'svelte';
-import { BattleSocket, type HandGlyph, type ServerGlyph } from './battleSocket.svelte';
+import {
+	BattleSocket,
+	type HandGlyph,
+	type OwnedPerk,
+	type ServerGlyph
+} from './battleSocket.svelte';
 
 type ElementList = (HTMLElement | undefined)[];
 
@@ -14,7 +19,8 @@ export const FEEL = {
 	neighborPush: 70,
 	glyphAspectRatio: '16 / 25',
 	bounceDuration: 200, // time of bouncing of one glyph
-	bounceStagger: 60 // time to wait between glyphs
+	bounceStagger: 60, // time to wait between glyphs
+	draftDelay: 2000 // wait for HP/turn feedback animations before showing perk draft
 };
 
 export type activeView = 'slots' | 'perks' | 'draw' | 'discard';
@@ -29,6 +35,7 @@ export class Arena {
 	glyphs = $derived<HandGlyph[]>(this.battle.state?.you.hand ?? []);
 	drawPile = $derived<ServerGlyph[]>(this.battle.state?.you.draw_pile ?? []);
 	discardPile = $derived<ServerGlyph[]>(this.battle.state?.you.discard_pile ?? []);
+	perks = $derived<OwnedPerk[]>(this.battle.state?.you.perks ?? []);
 	draft = $derived(this.battle.state?.you.draft ?? null);
 	slots = $state<(number | null)[]>(Array(this.slotCount).fill(null));
 	hand = $derived<HandGlyph[]>(this.glyphs.filter((g) => !this.slots.includes(g.position)));
@@ -46,16 +53,18 @@ export class Arena {
 	/* Turn & clocks */
 	turnNumber = $derived(this.battle.state?.turn ?? 0);
 	turn = $derived.by<'me' | 'opponent' | null>(() => {
-		if (this.battle.state === null ||
+		if (
+			this.battle.state === null ||
 			this.battle.state.turn === 0 ||
 			this.battle.state.winner !== null ||
-			this.battle.aborted) {
+			this.battle.aborted
+		) {
 			return null;
 		} else {
 			return this.battle.state.your_turn ? 'me' : 'opponent';
 		}
-	}
-	);
+	});
+
 	myTime = $derived(this.battle.state?.time_left?.you ?? 0);
 	opponentTime = $derived(this.battle.state?.time_left?.opponent ?? 0);
 
@@ -85,20 +94,6 @@ export class Arena {
 			this.phase = 'idle';
 		});
 
-		// Temporary: auto-pick the first offered perk
-		$effect(() => {
-			if (
-				this.turn === 'me' &&
-				this.draft !== null &&
-				this.battle.status === 'connected' &&
-				this.battle.error === null
-			) {
-				const firstPerk = this.draft.options[0];
-				const perkIds = firstPerk !== undefined ? [firstPerk.perk_id] : [];
-				this.battle.send({ type: 'SELECT_PERKS', perk_ids: perkIds });
-			}
-		});
-
 		// Shake slots when the server rejects an action
 		$effect(() => {
 			if (this.battle.error !== null) {
@@ -117,7 +112,9 @@ export class Arena {
 	castWord() {
 		const positions = this.slots.filter((position): position is number => position !== null);
 
-		if (this.turn !== 'me') {
+		if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
 			this.battle.error = "It's not your turn.";
 		} else if (this.battle.status !== 'connected') {
 			this.battle.error = 'Cannot cast word: not connected.';
@@ -131,7 +128,9 @@ export class Arena {
 	}
 
 	passTurn() {
-		if (this.turn !== 'me') {
+		if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
 			this.battle.error = "It's not your turn.";
 		} else if (this.battle.status !== 'connected') {
 			this.battle.error = 'Cannot pass turn: not connected.';
@@ -139,6 +138,62 @@ export class Arena {
 			this.phase = 'checking';
 			this.battle.error = null;
 			this.battle.send({ type: 'PASS_TURN' });
+		}
+	}
+
+	selectPerk(perkId: string) {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to pick from.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot select perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'SELECT_PERKS', perk_ids: [perkId] });
+		}
+	}
+
+	skipPerk() {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to skip.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot skip perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'SELECT_PERKS', perk_ids: [] });
+		}
+	}
+
+	rerollPerks() {
+		if (this.draft === null) {
+			this.battle.error = 'There is no perk draft to reroll.';
+		} else if (this.draft.rerolls_left <= 0) {
+			this.battle.error = 'No rerolls left this match.';
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot reroll perks: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({ type: 'REROLL_PERKS' });
+		}
+	}
+
+	applyPerk(perkIndex: number, position: number) {
+		const perk = this.perks[perkIndex];
+
+		if (perk === undefined) {
+			this.battle.error = 'Selected perk is no longer available.';
+		} else if (this.draft !== null) {
+			this.battle.error = 'Choose a perk first.';
+		} else if (this.turn !== 'me') {
+			this.battle.error = "It's not your turn.";
+		} else if (this.battle.status !== 'connected') {
+			this.battle.error = 'Cannot apply perk: not connected.';
+		} else {
+			this.battle.error = null;
+			this.battle.send({
+				type: 'APPLY_PERK',
+				perk_instance_id: perk.instance_id,
+				position
+			});
 		}
 	}
 
@@ -215,21 +270,31 @@ export class Arena {
 	 * Should be called while moving card using mouse or finger?
 	 */
 	dragOver(x: number, y: number) {
-		const elements = this.currentView === 'perks' ? this.#perksEls : this.#slotEls;
-
 		let best = -1;
-		let bestDist = Infinity;
 
-		elements.forEach((el, i) => {
-			if (el) {
-				const r = el.getBoundingClientRect();
-				const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-				if (d < r.height * 0.9 && d < bestDist) {
-					best = i;
-					bestDist = d;
+		if (this.currentView === 'perks') {
+			const pad = 12;
+			this.#perksEls.forEach((el, i) => {
+				if (el) {
+					const r = el.getBoundingClientRect();
+					if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) {
+						best = i;
+					}
 				}
-			}
-		});
+			});
+		} else {
+			let bestDist = Infinity;
+			this.#slotEls.forEach((el, i) => {
+				if (el) {
+					const r = el.getBoundingClientRect();
+					const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+					if (d < r.height * 0.9 && d < bestDist) {
+						best = i;
+						bestDist = d;
+					}
+				}
+			});
+		}
 		this.overIndex = best;
 	}
 
@@ -244,7 +309,9 @@ export class Arena {
 				this.remove(position);
 			}
 		} else if (this.currentView === 'perks') {
-			console.log('You used perks number', this.overIndex);
+			if (this.overIndex >= 0) {
+				this.applyPerk(this.overIndex, position);
+			}
 		}
 		this.overIndex = -1;
 	}
@@ -259,7 +326,7 @@ export class Arena {
 	}
 }
 
-const KEY = Symbol('arena');
+const KEY = Symbol.for('arena');
 export const setArena = () => setContext(KEY, new Arena());
 export function getArena() {
 	const arena = getContext<Arena | undefined>(KEY);

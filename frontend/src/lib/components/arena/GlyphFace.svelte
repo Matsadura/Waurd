@@ -51,25 +51,54 @@
 		}
 	};
 
+	const BONUS_LABELS: Record<string, string> = {
+		last_bonus: 'Last +9',
+		first_bonus: 'First +9',
+		last_double: 'Last ×2',
+		first_double: 'First ×2',
+		vowel_start: 'Vowel +12',
+		five_letters: '5-Letter +8',
+		matching_ends: 'Match ×3',
+		quick_jab: '≤3 Letters +14',
+		twin_letters: 'Double +14',
+		late_bloomer: '3rd+ ×1.5',
+		long_word: '6+ Letters ×2',
+		onslaught: '+3 / Power',
+		lexicon: '+2 / Letter after 2nd',
+		climber: '+3 / Before',
+		desperation: '≤30% HP ×2',
+		executioner: '≤40% Foe ×3',
+		grand_finale: 'Last 5+ ×3'
+	};
+
 	let { glyph }: { glyph: ServerGlyph } = $props();
 
 	const effect = $derived(EFFECT_CONFIG[glyph.effect_type]);
+	const bonusLabel = $derived.by(() => {
+		if (glyph.bonus === null || glyph.bonus === undefined) {
+			return null;
+		} else {
+			return BONUS_LABELS[glyph.bonus] ?? glyph.bonus.replaceAll('_', ' ');
+		}
+	});
 </script>
 
 <!-- Doesn't make any sense to use the tailwind crap here, 
      cause all the units are ralative to the container size 
 	 something apperntly tailwnid never planed to support? 
 	 look up maybe I am wrong? -->
-<article class="card rounded-sm" data-type={glyph.type} style:aspect-ratio={FEEL.glyphAspectRatio}>
+<article
+	class="card rounded-sm"
+	data-type={glyph.type}
+	data-bonus={bonusLabel !== null ? '' : undefined}
+	style:aspect-ratio={FEEL.glyphAspectRatio}
+>
 	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
-				<span class="card__rank relative"
-					>{glyph.letter}
-					<b
-						class="absolute top-[12cqi] left-[16cqi] font-body text-[12cqi] text-warning-light tabular-nums"
-						>{glyph.effect_value}</b
-					>
+				<span class="card__rank inline-flex items-baseline gap-[2cqi]">
+					<span>{glyph.letter}</span>
+					<b class="font-body text-[12cqi] text-warning-light tabular-nums">{glyph.effect_value}</b>
 				</span>
 				<span class="card__type">{glyph.type.toUpperCase()}</span>
 			</div>
@@ -78,12 +107,15 @@
 			</div>
 		</header>
 
-		<main class="card__body">{glyph.letter}</main>
+		<main class="card__body" data-len={glyph.letter.length}>{glyph.letter}</main>
 
 		<footer class="card__footer">
 			<p class="card__description">
 				{effect.before}<b class="text-warning-light">{glyph.effect_value}</b>{effect.after}
 			</p>
+			{#if bonusLabel !== null}
+				<span class="card__bonus text-shadow-gray-600 text-shadow-sm">{bonusLabel}</span>
+			{/if}
 		</footer>
 	</div>
 </article>
@@ -119,6 +151,10 @@
 
 	.card[data-type='skill'] {
 		--card-frame: var(--color-info-light);
+	}
+
+	.card[data-bonus] {
+		--card-frame: var(--color-warning-light);
 	}
 
 	.card__frame {
@@ -168,12 +204,21 @@
 		line-height: 1;
 	}
 
+	.card__body[data-len='2'] {
+		font-size: 38cqi;
+	}
+
+	.card__body[data-len='3'] {
+		font-size: 29cqi;
+	}
+
 	.card__footer {
 		margin: 5cqi 1cqi;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		gap: 3cqi;
 		text-align: center;
 		line-height: 1.25;
 		min-height: 46cqi;
@@ -181,6 +226,13 @@
 
 	.card__description {
 		font-size: 11cqi;
-		margin-bottom: 6cqi;
+		margin-bottom: 2cqi;
+	}
+
+	.card__bonus {
+		font-size: 10cqi;
+		line-height: 1.1;
+		padding: 1.5cqi 4cqi;
+		color: var(--color-yellow-300);
 	}
 </style>

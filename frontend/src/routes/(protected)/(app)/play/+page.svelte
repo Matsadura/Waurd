@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import ChallengeList from '#lib/components/play/ChallengeList.svelte';
@@ -47,6 +48,8 @@
 	};
 
 	let mode = $state<MatchMode>('RANKED');
+	// sent back here when a search ran its full 10 minutes
+	const searchExpired = $derived(page.url.searchParams.get('search') === 'expired');
 	let seconds = $state(300);
 	// private duels are always casual: the only choice is perks or not
 	const privateModes: { value: MatchMode; label: string }[] = [
@@ -178,6 +181,11 @@
 					</div>
 				</fieldset>
 
+				{#if searchExpired}
+					<Notice variant="warning" class="mt-5">
+						No opponent was found in 10 minutes. Try again, or try Casual, which pairs anyone.
+					</Notice>
+				{/if}
 				<form method="POST" action="?/queue" use:enhance={submit('queue')} class="mt-5">
 					<input type="hidden" name="mode" value={mode} />
 					<input type="hidden" name="time_control_seconds" value={seconds} />

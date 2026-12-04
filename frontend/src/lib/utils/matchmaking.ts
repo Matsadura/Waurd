@@ -1,10 +1,20 @@
 export type MatchmakingTicket = {
-    ticket_id: string;
-    status: 'QUEUED' | 'CLAIMING' | 'WAITING' | 'MATCHED' | 'ACTIVE';
-    time_control_seconds: number;
-    matched_match_id: string | null;
+	ticket_id: string;
+	status: 'QUEUED' | 'CLAIMING' | 'WAITING' | 'MATCHED' | 'ACTIVE';
+	time_control_seconds: number;
+	mode: MatchMode;
+	queued_at: string;
+	matched_match_id: string | null;
 };
 
+// The backend drops a queue ticket after this long without a match
+export const QUEUE_TICKET_SECONDS = 600;
+
+export const MODE_NAMES: Record<MatchMode, string> = {
+	RANKED: 'Ranked',
+	CASUAL: 'Casual',
+	CASUAL_NO_PERKS: 'No perks'
+};
 
 export type MatchStatus = 'WAITING' | 'ACTIVE' | 'FINISHED' | 'ABANDONED';
 
@@ -19,22 +29,22 @@ export const MATCH_MODES: MatchMode[] = ['RANKED', 'CASUAL', 'CASUAL_NO_PERKS'];
 //   WAITING            -> hosting a private invite lobby -> /play/friend
 //   MATCHED / ACTIVE   -> live battle                    -> /battle/:id
 export function routeForTicket(ticket: MatchmakingTicket | null): string {
-    let route = '/play';
+	let route = '/play';
 
-    if (ticket !== null) {
-        if (ticket.status === 'QUEUED' || ticket.status === 'CLAIMING') {
-            route = '/play/online';
-        } else if (ticket.status === 'WAITING') {
-            route = '/play/friend';
-        } else if (
-            (ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
-            ticket.matched_match_id
-        ) {
-            route = `/battle/${ticket.matched_match_id}`;
-        }
-    }
+	if (ticket !== null) {
+		if (ticket.status === 'QUEUED' || ticket.status === 'CLAIMING') {
+			route = '/play/online';
+		} else if (ticket.status === 'WAITING') {
+			route = '/play/friend';
+		} else if (
+			(ticket.status === 'MATCHED' || ticket.status === 'ACTIVE') &&
+			ticket.matched_match_id
+		) {
+			route = `/battle/${ticket.matched_match_id}`;
+		}
+	}
 
-    return route;
+	return route;
 }
 
 // Where the player belongs based on a private lobby match's status:
@@ -42,13 +52,13 @@ export function routeForTicket(ticket: MatchmakingTicket | null): string {
 //   ACTIVE  -> friend joined, battle live -> /battle/:id
 //   other   -> cancelled / finished       -> /play
 export function routeForLobbyMatch(match: { id: string; status: MatchStatus }): string {
-    let route = '/play';
+	let route = '/play';
 
-    if (match.status === 'WAITING') {
-        route = '/play/friend';
-    } else if (match.status === 'ACTIVE') {
-        route = `/battle/${match.id}`;
-    }
+	if (match.status === 'WAITING') {
+		route = '/play/friend';
+	} else if (match.status === 'ACTIVE') {
+		route = `/battle/${match.id}`;
+	}
 
-    return route;
+	return route;
 }

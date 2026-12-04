@@ -33,6 +33,8 @@
 	let accountUpdated = $derived(page.url.searchParams.get('account_updated') === '1');
 	// Registered, but signing in right after did not work
 	let registered = $derived(page.url.searchParams.get('registered') === '1');
+	// Back from the link that confirmed a new email
+	let emailUpdated = $derived(page.url.searchParams.get('email_updated') === '1');
 
 	function handleGoogle() {
 		window.location.assign(`${PUBLIC_BACKEND_URL}/api/v1/auth/google`);
@@ -68,6 +70,9 @@
 
 	{#if accountUpdated && !form?.error}
 		<Notice variant="success">Your account was updated. Please log in again.</Notice>
+	{/if}
+	{#if emailUpdated && !form?.error}
+		<Notice variant="success">Your email is updated. Log in with the new one.</Notice>
 	{/if}
 	{#if registered && !form?.error}
 		<Notice variant="success">Your account is ready. Log in to start.</Notice>

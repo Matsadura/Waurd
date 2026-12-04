@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     PASSWORD_RESET_TTL_SECONDS: int = 1800
     PASSWORD_RESET_COOLDOWN_SECONDS: int = 60
 
+    # A new email is confirmed from a link sent to it; this frontend page reads ?token=
+    EMAIL_CHANGE_URL: str = "http://localhost:5173/confirm-email"
+    EMAIL_CHANGE_TTL_SECONDS: int = 1800
+
     # Uploaded files. Relative paths resolve from the working directory, which
     # is backend/ (or /app in Docker, where it is the mounted backend folder).
     MEDIA_DIR: str = "media"

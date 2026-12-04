@@ -1,9 +1,11 @@
 import asyncio
 import hashlib
+import logging
 from uuid import UUID
 
 from backend.api.dependencies.auth import (
     get_current_user,
+    get_email_change_store,
     get_session_store,
     sign_out_everywhere,
 )
@@ -14,16 +16,21 @@ from backend.core.avatars import (
     detect_image_type,
     find_avatar,
     save_avatar,
+    shrink_avatar,
 )
 from backend.core.config import settings
+from backend.core.email import EmailSender, get_email_sender
+from backend.core.email_change import EmailChangeStore
 from backend.core.exceptions import (
     AppException,
     BadRequestException,
     EntityNotFoundException,
     ForbiddenException,
+    ServiceUnavailableException,
     UserAlreadyExistsException,
 )
 from backend.core.identifiers import user_id_to_bytes, user_id_to_string
+from backend.core.password_reset import build_reset_link
 from backend.core.security import hash_password, verify_password
 from backend.core.session_store import RedisSessionStore
 from backend.db.uow import UnitOfWork
@@ -31,11 +38,45 @@ from backend.models.match import MatchStatus
 from backend.models.user import User, UserRole
 from backend.schemas.match import MatchResponse
 from backend.schemas.pagination import PaginatedResponse
-from backend.schemas.user import UserResponse, UserStatsResponse, UserUpdateRequest
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
+from backend.schemas.user import (
+    EmailChangeConfirmRequest,
+    UserResponse,
+    UserStatsResponse,
+    UserUpdateRequest,
+)
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, RedirectResponse
 
 router = APIRouter(prefix="/users", tags=["Users"])
+# No CSRF: the email link may be opened where the player has no session.
+email_router = APIRouter(prefix="/users", tags=["Users"])
+
+logger = logging.getLogger("uvicorn.error")
+
+INVALID_EMAIL_LINK = "This link is invalid or has expired. Change your email again."
+
+
+async def send_email_change_link(
+    sender: EmailSender, store: EmailChangeStore, user_id: bytes, email: str, token: str
+) -> None:
+    try:
+        await sender.send_email_change_link(
+            email, build_reset_link(settings.EMAIL_CHANGE_URL, token)
+        )
+    except AppException:
+        # The response is already sent; drop the link so a retry starts clean.
+        logger.exception("Email change link was not sent")
+        await store.revoke(user_id)
+
 
 # Uploaded files are served with their detected type only.
 IMAGE_HEADERS = {
@@ -71,11 +112,19 @@ async def get_me(current_user: User = Depends(get_current_user)) -> UserResponse
 @router.patch("/me", response_model=UserResponse)
 async def update_me(
     user_update: UserUpdateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     session_store: RedisSessionStore = Depends(get_session_store),
+    email_changes: EmailChangeStore = Depends(get_email_change_store),
+    sender: EmailSender = Depends(get_email_sender),
     uow: UnitOfWork = Depends(),
 ) -> UserResponse:
-    """Update the currently authenticated user's information."""
+    """Update the currently authenticated user's information.
+
+    A new email is not set here: a link goes to it, and the address changes
+    when that link is opened (POST /users/email/confirm). The response still
+    shows the old email until then.
+    """
     attributes = {}
     # An unchanged email in a resent form is not a change.
     new_email = (
@@ -93,6 +142,10 @@ async def update_me(
             )
         ):
             raise BadRequestException("Current password is incorrect.")
+    if new_email and not sender.is_configured:
+        raise ServiceUnavailableException(
+            "Email changes need email delivery, which is not set up yet."
+        )
     if user_update.password:
         attributes["password_hash"] = await asyncio.to_thread(
             hash_password, user_update.password
@@ -101,9 +154,7 @@ async def update_me(
     # Update other fields if provided
     if user_update.username:
         attributes["username"] = user_update.username
-    if user_update.email:
-        attributes["email"] = user_update.email
-    signs_out = "password_hash" in attributes or new_email
+    signs_out = "password_hash" in attributes
 
     async with uow:
         user = await uow.users.get_by_id(current_user.id)
@@ -126,11 +177,53 @@ async def update_me(
         await uow.users.session.refresh(user)
         response = UserResponse.model_validate(user)
 
-    # A new password or email signs out every session; a new username does not.
+    if new_email:
+        token = await email_changes.create_token(current_user.id, user_update.email)
+        background_tasks.add_task(
+            send_email_change_link,
+            sender,
+            email_changes,
+            current_user.id,
+            user_update.email,
+            token,
+        )
+
+    # A new password signs out every session; a new username does not.
     if signs_out:
         await sign_out_everywhere(session_store, current_user.id)
 
     return response
+
+
+@email_router.post("/email/confirm", summary="Confirm a new email from its link")
+async def confirm_email_change(
+    payload: EmailChangeConfirmRequest,
+    session_store: RedisSessionStore = Depends(get_session_store),
+    email_changes: EmailChangeStore = Depends(get_email_change_store),
+    uow: UnitOfWork = Depends(),
+) -> dict[str, str]:
+    """Set the new email the link was sent to, then sign out everywhere.
+
+    No session needed: the link may be opened on another device.
+    """
+    pending = await email_changes.consume_token(payload.token)
+    if pending is None:
+        raise BadRequestException(INVALID_EMAIL_LINK)
+    user_id, new_email = pending
+
+    async with uow:
+        user = await uow.users.get_by_id(user_id_to_bytes(user_id))
+        if user is None:
+            raise BadRequestException(INVALID_EMAIL_LINK)
+        # someone may have registered the address while the link waited
+        if await uow.users.get_by_email(new_email):
+            raise UserAlreadyExistsException("Email already registered.")
+        await uow.users.update(user, {"email": new_email})
+        await uow.commit()
+
+    # the old address no longer signs in, so every session starts over
+    await sign_out_everywhere(session_store, user.id)
+    return {"detail": "Email updated."}
 
 
 @router.put("/me/avatar", response_model=UserResponse)
@@ -152,7 +245,15 @@ async def upload_avatar(
     if extension is None:
         raise BadRequestException("Avatar must be a PNG, JPEG, WebP or GIF image.")
 
-    save_avatar(current_user.id, data, extension)
+    # every avatar is stored small, so a page of players stays light
+    try:
+        data = await asyncio.to_thread(shrink_avatar, data)
+    except ValueError:
+        raise BadRequestException(
+            "This image could not be read. Try another file."
+        ) from None
+
+    save_avatar(current_user.id, data, "webp")
     # The version changes with the image, so browsers drop their cached copy.
     version = hashlib.sha256(data).hexdigest()[:12]
     avatar_url = (

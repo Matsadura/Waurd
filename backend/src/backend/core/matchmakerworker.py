@@ -6,11 +6,30 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.core.matchmaking_store import MatchmakingQueueStore
-from backend.game.balance import MAX_ALLOWED_ELO_DIFF, TIME_CONTROLS
+from backend.game.balance import (
+    ELO_DIFF_CAP,
+    ELO_DIFF_GROWTH,
+    ELO_DIFF_GROWTH_EVERY_SECONDS,
+    MAX_ALLOWED_ELO_DIFF,
+    TIME_CONTROLS,
+)
 from backend.models.match import MatchMode
 from backend.repositories.match import MatchRepository
 
 logger = logging.getLogger(__name__)
+
+
+def allowed_elo_diff(a: dict, b: dict, now: datetime) -> int:
+    """How far apart two ranked tickets may be, from the longer wait of the two."""
+    waited = 0.0
+    for ticket in (a, b):
+        queued_at = ticket.get("queued_at")
+        if queued_at:
+            waited = max(
+                waited, (now - datetime.fromisoformat(queued_at)).total_seconds()
+            )
+    steps = int(waited // ELO_DIFF_GROWTH_EVERY_SECONDS)
+    return min(MAX_ALLOWED_ELO_DIFF + steps * ELO_DIFF_GROWTH, ELO_DIFF_CAP)
 
 
 class MatchmakerWorker:
@@ -68,17 +87,16 @@ class MatchmakerWorker:
 
         # Walk the sorted pool and pair neighbours. When a pair is too far apart,
         # move on by one so the higher player can still pair with the next one.
+        now = datetime.now(UTC)
         index = 0
         while index < len(candidates) - 1:
             player_a = candidates[index]
             player_b = candidates[index + 1]
 
             # casual pairs anyone: no rating is at stake
-            if (
-                mode == MatchMode.RANKED.value
-                and abs(player_a.get("elo", 1000) - player_b.get("elo", 1000))
-                > MAX_ALLOWED_ELO_DIFF
-            ):
+            if mode == MatchMode.RANKED.value and abs(
+                player_a.get("elo", 1000) - player_b.get("elo", 1000)
+            ) > allowed_elo_diff(player_a, player_b, now):
                 index += 1
                 continue
             index += 2

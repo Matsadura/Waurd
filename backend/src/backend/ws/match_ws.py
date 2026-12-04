@@ -46,6 +46,11 @@ clocks: dict[str, asyncio.Task] = {}
 timers: dict[tuple[str, int], asyncio.Task] = {}
 timer_deadlines: dict[tuple[str, int], float] = {}
 ending: set[str] = set()  # matches being saved, still in `matches` meanwhile
+# The word the active player is building, shown face up to the opponent:
+# (seat, turn, hand positions in slot order). Letters are read from the hand
+# when sent, so a perk that changes a placed glyph shows at once.
+drafts: dict[str, tuple[int, int, list[int]]] = {}
+DRAFT_MAX_GLYPHS = 8  # the arena's word slots
 
 
 def start_grace_timer(app: FastAPI, match_id: str, seat: int) -> None:
@@ -105,6 +110,7 @@ async def end_match(app: FastAPI, match_id: str, match: Match) -> None:
     finally:
         ending.discard(match_id)
         matches.pop(match_id, None)
+        drafts.pop(match_id, None)
 
 
 async def resign_live(app: FastAPI, match_id: str, user_id: str) -> bool:
@@ -147,6 +153,7 @@ async def end_if_still_gone(app: FastAPI, match_id: str, me: int) -> None:
 
 async def abort(app: FastAPI, match_id: str) -> None:
     """A match that never started: no winner, no rating change, both players free."""
+    drafts.pop(match_id, None)
     if matches.pop(match_id, None) is None:
         return  # already ended
     stop_clock(match_id)
@@ -209,7 +216,7 @@ def perk_view(perk_id: str) -> dict:
     }
 
 
-def view(match: Match, me: int) -> dict:
+def view(match: Match, me: int, match_id: str = "") -> dict:
     """What one player is allowed to see: their own hand, never the opponent's."""
     player = match.players[me]
     opponent = match.players[1 - me]
@@ -262,6 +269,8 @@ def view(match: Match, me: int) -> dict:
             "defense": opponent.defense,
             "statuses": opponent.statuses,
             "perk_count": len(opponent.perks),
+            # the word they are building this turn, face up
+            "draft": draft_view(match, match_id, 1 - me),
         },
         "time_left": {
             "you": round(player.time_left, 1),
@@ -271,11 +280,52 @@ def view(match: Match, me: int) -> dict:
     }
 
 
+def draft_view(match: Match, match_id: str, seat: int) -> list[dict]:
+    """The glyphs `seat` has placed so far this turn; empty otherwise."""
+    draft = drafts.get(match_id)
+    if (
+        draft is None
+        or draft[0] != seat
+        or draft[1] != match.turn
+        or match.active_player_index != seat
+    ):
+        return []
+    hand = match.players[seat].hand
+    return [glyph_view(hand[p]) for p in draft[2] if p < len(hand)]
+
+
+async def update_draft(match_id: str, match: Match, me: int, positions) -> None:  # type: ignore[no-untyped-def]
+    """Keep the word `me` is building and show it to the opponent. Only
+    cosmetic, so anything off (not their turn, a perk to pick, bad positions)
+    is dropped quietly instead of rejected."""
+    player = match.players[me]
+    if (
+        match.turn == 0
+        or match.winner is not None
+        or match.active_player_index != me
+        or player.draft  # already cast: picking a perk
+        or not isinstance(positions, list)
+        or len(positions) > DRAFT_MAX_GLYPHS
+        or len(set(positions)) != len(positions)
+        or not all(
+            isinstance(p, int) and not isinstance(p, bool) and 0 <= p < len(player.hand)
+            for p in positions
+        )
+    ):
+        return
+    drafts[match_id] = (me, match.turn, positions)
+    await send_to_others(
+        match_id,
+        me,
+        {"type": "OPPONENT_DRAFT", "glyphs": draft_view(match, match_id, me)},
+    )
+
+
 async def broadcast(match_id: str) -> None:
     match = matches[match_id]
     for me, socket in list(sockets.get(match_id, {}).items()):
         try:
-            await socket.send_json(view(match, me))
+            await socket.send_json(view(match, me, match_id))
         except (WebSocketDisconnect, RuntimeError):
             pass  # that player's own loop notices the drop and cleans up
 
@@ -394,6 +444,10 @@ async def play(ws: WebSocket, match_id: str) -> None:
         while True:
             try:
                 message = await ws.receive_json()
+                if isinstance(message, dict) and message.get("type") == "DRAFT_UPDATE":
+                    # no state change: no broadcast, and the clock keeps running
+                    await update_draft(match_id, match, me, message.get("positions"))
+                    continue
                 if match.turn == 0:
                     raise ValueError("Waiting for the other player.")
                 if match.winner is not None:
@@ -419,6 +473,10 @@ async def play(ws: WebSocket, match_id: str) -> None:
             except (ValueError, KeyError, TypeError) as error:
                 await ws.send_json({"type": "ACTION_REJECTED", "reason": str(error)})
                 continue
+            if message["type"] != "APPLY_PERK":
+                # the word was cast, or the turn passed or ended; a perk on a
+                # placed glyph keeps it (draft_view reads the changed letter)
+                drafts.pop(match_id, None)
             await broadcast(match_id)
             if match.winner is not None:
                 await end_match(ws.app, match_id, match)

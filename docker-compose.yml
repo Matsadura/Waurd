@@ -157,6 +157,26 @@ services:
       timeout: 5s
       retries: 60
 
+  log-forwarder:
+    image: docker:27-cli
+    restart: unless-stopped
+    depends_on:
+      logstash:
+        condition: service_healthy
+      backend:
+        condition: service_started
+      frontend:
+        condition: service_started
+    environment:
+      COMPOSE_FILE: /compose/docker-compose.yml
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME} # Ensures Docker commands target the same Waurd project , auto provided by docker compose
+    entrypoint: ["/bin/sh", "/forward-logs.sh", "--follow", "--tail=50", "backend", "frontend"]
+    volumes:
+      - ./logstash/forward-logs.sh:/forward-logs.sh:ro
+      - ./docker-compose.yml:/compose/docker-compose.yml:ro
+      - ./.env:/compose/.env:ro
+      - ${DOCKER_SOCKET:-${XDG_RUNTIME_DIR:-/var/run}/docker.sock}:/var/run/docker.sock
+
 volumes:
   redis_data:
   media_data:

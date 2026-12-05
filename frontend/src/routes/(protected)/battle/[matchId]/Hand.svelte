@@ -28,7 +28,11 @@
 <div class="hand fixed inset-x-0 bottom-0 z-40 flex" style:--n={arena.hand.length}>
 	{#each arena.hand as glyph, i (glyph.position)}
 		<button
-			class={['card absolute bottom-0 left-1/2 ml-[-6%] cursor-pointer touch-none', FEEL.CardWidth]}
+			class={[
+				'card absolute bottom-0 left-1/2 ml-[-6%] cursor-pointer touch-none',
+				FEEL.CardWidth,
+				arena.glyphUpgrade?.position === glyph.position && 'invisible'
+			]}
 			style:--i={i}
 			data-inspected={inspected === glyph.position ? '' : undefined}
 			oncontextmenu={(event) => inspect(event, glyph.position)}

@@ -12,6 +12,7 @@
 	import PassButton from './PassButton.svelte';
 	import PerksRack from '#lib/components/arena/PerksRack.svelte';
 	import PerkDraft from '#lib/components/arena/PerkDraft.svelte';
+	import GlyphUpgrade from '#lib/components/arena/GlyphUpgrade.svelte';
 	import PerksButton from './PerksButton.svelte';
 	import OpponentDraft from './OpponentDraft.svelte';
 	import PlayerHUD from './PlayerHUD.svelte';
@@ -80,10 +81,10 @@
 	<div
 		class="arena-bg fade-in relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
 	>
-		<div class="contents" inert={showDraft}>
+		<div class="contents" inert={showDraft || arena.glyphUpgrade !== null}>
 			<Hand />
 		</div>
-		<div class="contents" inert={arena.currentView === 'perks' || showDraft}>
+		<div class="contents" inert={arena.currentView === 'perks' || showDraft || arena.glyphUpgrade !== null}>
 			<div
 				class="mb-auto grid grid-cols-2 items-start gap-2 px-2 pt-4 md:flex md:justify-between md:px-10"
 			>
@@ -191,6 +192,16 @@
 
 		{#if showDraft}
 			<PerkDraft />
+		{/if}
+
+		{#if arena.glyphUpgrade !== null}
+			<GlyphUpgrade
+				before={arena.glyphUpgrade.before}
+				after={arena.glyphUpgrade.after}
+				ondone={() => {
+					arena.glyphUpgrade = null;
+				}}
+			/>
 		{/if}
 
 		<TurnBanner myName={data.players.me.name} opponentName={data.players.opponent.name} />

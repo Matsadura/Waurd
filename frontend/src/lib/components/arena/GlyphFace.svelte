@@ -1,10 +1,21 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { Tween } from 'svelte/motion';
 	import { BONUS_LABELS, EFFECT_CONFIG } from '#lib/components/arena/glyphConfig.ts';
 	import { FEEL } from '#lib/utils/arena.svelte.ts';
 	import type { ServerGlyph } from '#lib/utils/battleSocket.svelte.ts';
 
-	let { glyph }: { glyph: ServerGlyph } = $props();
+	let { glyph, animate = false }: { glyph: ServerGlyph; animate?: boolean } = $props();
 
+	const animated = untrack(() => animate);
+	const initial = untrack(() => ({ ...glyph }));
+	const tweened = animated
+		? Tween.of(() => glyph.effect_value, { duration: 650, easing: cubicOut })
+		: null;
+	const displayValue = $derived(
+		tweened !== null ? Math.round(tweened.current) : glyph.effect_value
+	);
 	const effect = $derived(EFFECT_CONFIG[glyph.effect_type]);
 	const bonusLabel = $derived.by(() => {
 		if (glyph.bonus === null || glyph.bonus === undefined) {
@@ -30,27 +41,51 @@
 					<span
 						class={[
 							bonusLabel !== null && 'text-yellow-300 underline text-shadow-gray-500 text-shadow-md'
-						]}>{glyph.letter}</span
+						]}
 					>
-					<b class="font-body text-[12cqi] text-warning-light tabular-nums">{glyph.effect_value}</b>
+						{glyph.letter}
+					</span>
+					<b class="font-body text-[12cqi] text-warning-light tabular-nums">{displayValue}</b>
 				</span>
 				<span class="card__type">{glyph.type.toUpperCase()}</span>
 			</div>
 			<div class="card__icon">
-				<effect.icon class={effect.color} aria-hidden="true" />
+				{#key glyph.effect_type}
+					<span
+						class={[
+							'inline-flex',
+							animated && glyph.effect_type !== initial.effect_type && 'hard-glow'
+						]}
+					>
+						<effect.icon class={effect.color} aria-hidden="true" />
+					</span>
+				{/key}
 			</div>
 		</header>
 
-		<main class="card__body" data-len={glyph.letter.length}>{glyph.letter}</main>
+		<main class="card__body" data-len={glyph.letter.length}>
+			{#key glyph.letter}
+				<span class={['inline-block', animated && glyph.letter !== initial.letter && 'hard-glow']}>
+					{glyph.letter}
+				</span>
+			{/key}
+		</main>
 
 		<footer class="card__footer">
 			<p class="card__description">
-				{effect.before}<b class="text-warning-light">{glyph.effect_value}</b>{effect.after}
+				{effect.before}<b class="text-warning-light tabular-nums">{displayValue}</b>{effect.after}
 			</p>
 			{#if bonusLabel !== null}
-				<span class="card__bonus text-yellow-300 text-shadow-gray-500 text-shadow-md">
-					{bonusLabel}
-				</span>
+				{#key bonusLabel}
+					<span
+						class={[
+							'card__bonus text-yellow-300 text-shadow-gray-500 text-shadow-md',
+							animated && (glyph.bonus ?? null) !== (initial.bonus ?? null) && 'hard-glow'
+						]}
+					>
+						{bonusLabel}
+					</span>
+				{/key}
 			{/if}
 		</footer>
 	</div>
@@ -97,6 +132,7 @@
 		border: 1.4cqi solid var(--card-frame);
 		padding: 2.5cqi;
 		box-shadow: inset 0 0 10cqi var(--card-glow);
+		transition: border-color 300ms ease;
 	}
 
 	.card__header {
@@ -169,5 +205,40 @@
 		font-size: 10cqi;
 		line-height: 1.1;
 		padding: 1.5cqi 4cqi;
+	}
+
+	.hard-glow {
+		animation: hardGlow 0.8s ease-out 1;
+	}
+
+	@keyframes hardGlow {
+		0% {
+			box-shadow: 0 0 0 0 rgba(255, 0, 0, 0);
+			text-shadow: none;
+			filter: brightness(1);
+			transform: scale(1);
+		}
+		8% {
+			/* instant hard flash */
+			box-shadow:
+				0 0 30px 12px #ff2a2a,
+				0 0 80px 35px rgba(255, 0, 0, 0.8);
+			text-shadow:
+				0 0 12px #fff,
+				0 0 25px #ff2a2a;
+			filter: brightness(2.5);
+			transform: scale(1.08);
+		}
+		30% {
+			box-shadow: 0 0 20px 6px rgba(255, 42, 42, 0.9);
+			filter: brightness(1.6);
+			transform: scale(1.03);
+		}
+		100% {
+			box-shadow: 0 0 0 0 rgba(255, 0, 0, 0);
+			text-shadow: none;
+			filter: brightness(1);
+			transform: scale(1);
+		}
 	}
 </style>

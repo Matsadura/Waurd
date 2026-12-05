@@ -26,6 +26,16 @@ export const FEEL = {
 export type activeView = 'slots' | 'perks' | 'draw' | 'discard';
 export type WordSubmitPhase = 'idle' | 'checking' | 'invalid' | 'valid';
 
+function sameGlyph(a: ServerGlyph, b: ServerGlyph): boolean {
+	return (
+		a.letter === b.letter &&
+		a.type === b.type &&
+		a.effect_type === b.effect_type &&
+		a.effect_value === b.effect_value &&
+		(a.bonus ?? null) === (b.bonus ?? null)
+	);
+}
+
 export class Arena {
 	readonly slotCount = 8;
 
@@ -53,6 +63,8 @@ export class Arena {
 	dragging = false;
 	currentView: activeView = $state('slots');
 	phase: WordSubmitPhase = $state('idle');
+	glyphUpgrade = $state<{ position: number; before: ServerGlyph; after: ServerGlyph } | null>(null);
+	#perkTarget: { position: number; hand: HandGlyph[] } | null = null;
 
 	/* Turn & clocks */
 	turnNumber = $derived(this.battle.state?.turn ?? 0);
@@ -96,6 +108,31 @@ export class Arena {
 			this.turn;
 			this.slots = Array(this.slotCount).fill(null);
 			this.phase = 'idle';
+			this.#perkTarget = null;
+			this.glyphUpgrade = null;
+		});
+
+		// Show the upgrade overlay once the server returns the updated glyph
+		$effect(() => {
+			const nextHand = this.glyphs;
+			const target = this.#perkTarget;
+			if (target !== null && nextHand !== target.hand) {
+				this.#perkTarget = null;
+				const before = target.hand[target.position];
+				const after = nextHand[target.position];
+				const onlyTargetChanged =
+					target.hand.length === nextHand.length &&
+					target.hand.every((g, i) => i === target.position || sameGlyph(g, nextHand[i]));
+
+				if (
+					before !== undefined &&
+					after !== undefined &&
+					onlyTargetChanged &&
+					!sameGlyph(before, after)
+				) {
+					this.glyphUpgrade = { position: target.position, before, after };
+				}
+			}
 		});
 
 		// Show the word being built to the opponent, a moment after each change
@@ -120,6 +157,7 @@ export class Arena {
 		$effect(() => {
 			if (this.battle.error !== null) {
 				this.phase = 'invalid';
+				this.#perkTarget = null;
 				const timer = setTimeout(() => {
 					this.phase = 'idle';
 				}, 350);
@@ -211,6 +249,7 @@ export class Arena {
 			this.battle.error = 'Cannot apply perk: not connected.';
 		} else {
 			this.battle.error = null;
+			this.#perkTarget = { position, hand: this.glyphs };
 			this.battle.send({
 				type: 'APPLY_PERK',
 				perk_instance_id: perk.instance_id,

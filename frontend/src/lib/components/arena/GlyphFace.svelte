@@ -96,7 +96,10 @@
 	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
-				<span class="card__rank inline-flex items-baseline gap-[2cqi]">
+				<span
+					data-len={glyph.letter.length}
+					class="card__rank inline-flex items-baseline gap-[2cqi]"
+				>
 					<span>{glyph.letter}</span>
 					<b class="font-body text-[12cqi] text-warning-light tabular-nums">{glyph.effect_value}</b>
 				</span>
@@ -184,6 +187,10 @@
 		font-size: 20cqi;
 	}
 
+	.card__rank[data-len='3'] {
+		font-size: 14cqi;
+	}
+
 	.card__type {
 		font-size: 11cqi;
 		letter-spacing: 0.08em;
@@ -209,7 +216,7 @@
 	}
 
 	.card__body[data-len='3'] {
-		font-size: 29cqi;
+		font-size: 38cqi;
 	}
 
 	.card__footer {

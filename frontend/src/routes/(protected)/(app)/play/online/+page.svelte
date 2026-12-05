@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dev } from '$app/env';
 	import { goto } from '$app/navigation';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
@@ -93,6 +94,28 @@
 			clearTimeout(timer);
 		};
 	});
+
+	// NOTE(Ali): This will prevents the annoying accept business from happening in dev
+	if (dev) {
+		async function autoAccept() {
+			try {
+				const res = await APIFetch('POST', '/matchmaking/ready/accept');
+				if (res.ok) {
+					ticket = (await res.json()) as MatchmakingTicket;
+				} else if (res.status !== 404) {
+					pollError = `Could not accept match (HTTP ${res.status})`;
+				}
+			} catch {
+				pollError = 'Cannot reach the server. Retrying...';
+			}
+		}
+
+		$effect(() => {
+			if (found && !ticket.you_accepted) {
+				autoAccept();
+			}
+		});
+	}
 
 	let pending = $state<string | null>(null);
 	function submit(key: string): SubmitFunction {

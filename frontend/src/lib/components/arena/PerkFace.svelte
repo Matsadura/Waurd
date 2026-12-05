@@ -1,5 +1,6 @@
 <script lang="ts">
 	import perkFrame from '#lib/assets/arena/Perk_frame.png';
+	import { EFFECT_CONFIG, TARGET_EFFECTS } from '#lib/components/arena/glyphConfig.ts';
 	import type { OwnedPerk, ServerPerk } from '#lib/utils/battleSocket.svelte.ts';
 
 	let {
@@ -11,6 +12,7 @@
 	} = $props();
 
 	const durability = $derived('durability_left' in perk ? perk.durability_left : perk.durability);
+	const targets = $derived(TARGET_EFFECTS[perk.target]);
 </script>
 
 <div class={['perk relative h-full font-body font-bold', className]}>
@@ -43,9 +45,14 @@
 		{perk.description}
 	</p>
 	<span class="divider absolute w-1/2"></span>
-	<q class="footer absolute text-center font-normal text-ash"
-		>You miss 100% of the shots you didn't take
-	</q>
+	<ul class="targets absolute flex items-center justify-center gap-[3cqi]">
+		{#each targets as effectType (effectType)}
+			{@const effect = EFFECT_CONFIG[effectType]}
+			<li title={effectType} class="flex items-center justify-center">
+				<effect.icon class={['size-[7cqi]', effect.color]} aria-hidden="true" />
+			</li>
+		{/each}
+	</ul>
 </div>
 
 <style>
@@ -105,7 +112,12 @@
 		font-size: 5.2cqi;
 		top: 135cqi;
 		line-height: 1.15;
-		left: 15cqi;
+	}
+
+	.targets {
+		font-size: 9cqi;
+		top: 136cqi;
+		left: 15.5cqi;
 		width: 70cqi;
 	}
 </style>

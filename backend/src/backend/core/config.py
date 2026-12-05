@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     )
 
     ENVIRONMENT: str = "development"
+    # Dev-only toggle: start every perk match with all ready perks in hand
+    DEV_START_WITH_ALL_PERKS: bool = True
     PROJECT_NAME: str = "FastAPI MySQL Service"
     API_V1_STR: str = "/api/v1"
 

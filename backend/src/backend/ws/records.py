@@ -5,6 +5,7 @@ import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 
+from backend.core.config import settings
 from backend.core.identifiers import user_id_to_bytes, user_id_to_string
 from backend.core.matchmaking_store import MatchmakingQueueStore
 from backend.db.session import async_session_maker
@@ -145,6 +146,9 @@ async def match_setup(
         names = (player1.username, player2.username)
         if record.mode == MatchMode.CASUAL_NO_PERKS:
             return record.time_control_seconds, names, None
+        if settings.ENVIRONMENT == "development" and settings.DEV_START_WITH_ALL_PERKS:
+            all_perks = [spec.id for spec in CATALOG.values() if spec.ready]
+            return record.time_control_seconds, names, (all_perks, list(all_perks))
         loadouts = []
         for player_id in (record.player1_id, record.player2_id):
             equipped = await db.scalars(

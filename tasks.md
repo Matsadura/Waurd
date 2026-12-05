@@ -1,0 +1,12 @@
+- [x] Pekrs UI pick
+- [ ] Hide the slots in while its not my turn
+- [ ] Update the perks rack
+- [ ] Show perks count
+- [ ] Add feedback to glyphs when changed with perks (text/go up/down numbers)
+- [ ] Add fancy feedback when perk is exhausted
+- [ ] Make abondan button show the result
+- [ ] Add rendmize button for the hand
+- [ ] Logs with dynamic lang like in iphone
+- [ ] Chat
+- [ ] Better fully working result page
+- [ ] Update the Hub page and make it a better and nices and cleaner

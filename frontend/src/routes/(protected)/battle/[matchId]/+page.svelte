@@ -73,12 +73,12 @@
 </script>
 
 <svelte:head>
-	<title>Duel against {data.players.opponent.name} · Waurd</title>
+	<title>Battle arena</title>
 </svelte:head>
 
 {#if data.match.status === 'ACTIVE'}
 	<div
-		class="arena-bg relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
+		class="arena-bg fade-in relative flex h-dvh flex-col justify-end gap-3 overflow-hidden font-body text-bone select-none md:gap-0"
 	>
 		<div class="contents" inert={showDraft}>
 			<Hand />
@@ -137,11 +137,11 @@
 				{/if}
 			{/if}
 
-			{#if !isBattleOver}
+			{#if !isBattleOver && arena.turn === 'opponent'}
 				<OpponentDraft name={data.players.opponent.name} />
+			{:else}
+				<Slots />
 			{/if}
-
-			<Slots />
 
 			<div
 				class="mx-auto mt-5 flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-3 md:mt-4 md:gap-3 md:px-4"
@@ -224,14 +224,14 @@
 
 <style>
 	.arena-bg {
-		background:
+		/* background:
 			var(--grain),
 			radial-gradient(
 				ellipse 75% 60% at 50% 40%,
 				#332014 0%,
 				#19100a 55%,
 				var(--color-ink-950) 100%
-			);
+			); */
 	}
 
 	.error-flicker {

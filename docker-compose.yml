@@ -136,7 +136,7 @@ services:
       KIBANA_PASSWORD: ${KIBANA_PASSWORD}
       LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD}
     volumes:
-      - ./setup:/setup:ro
+      - ./elk/setup:/setup:ro
 
   logstash:
     image: docker.elastic.co/logstash/logstash:${STACK_VERSION}
@@ -150,7 +150,7 @@ services:
       LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD}
       LOG_INGEST_PASSWORD: ${LOG_INGEST_PASSWORD}
     volumes:
-      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
     healthcheck:
       test: ["CMD-SHELL", 'curl -fsS -u "waurd:$$LOG_INGEST_PASSWORD" -d "healthcheck" http://localhost:8443/health >/dev/null']
       interval: 5s
@@ -172,7 +172,7 @@ services:
       COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME} # Ensures Docker commands target the same Waurd project , auto provided by docker compose
     entrypoint: ["/bin/sh", "/forward-logs.sh", "--follow", "--tail=50", "backend", "frontend"]
     volumes:
-      - ./logstash/forward-logs.sh:/forward-logs.sh:ro
+      - ./elk/logstash/forward-logs.sh:/forward-logs.sh:ro
       - ./docker-compose.yml:/compose/docker-compose.yml:ro
       - ./.env:/compose/.env:ro
       - ${DOCKER_SOCKET:-${XDG_RUNTIME_DIR:-/var/run}/docker.sock}:/var/run/docker.sock

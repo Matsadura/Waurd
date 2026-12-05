@@ -17,6 +17,7 @@ from backend.schemas.match import MatchResponse
 from backend.schemas.pagination import PaginatedResponse
 from backend.schemas.player import (
     PlayerFriendship,
+    PlayerSearchItem,
     PublicAchievement,
     PublicPlayerResponse,
 )
@@ -56,6 +57,44 @@ def _friendship(
     return PlayerFriendship(
         status="REQUEST_SENT" if sent else "REQUEST_RECEIVED", request_id=link.id
     )
+
+
+@router.get("", response_model=PaginatedResponse[PlayerSearchItem])
+async def search_players(
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=32,
+        description="Part of a username, any case",
+    ),
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    size: int = Query(20, ge=1, le=50, description="Players per page"),
+    current_user: User = Depends(get_current_user),
+    uow: UnitOfWork = Depends(),
+) -> PaginatedResponse[PlayerSearchItem]:
+    """Find players by username, for the search at the top of the site.
+
+    The exact name comes first, then names that start with it, then the rest
+    A to Z. You and players with a block either way are not listed.
+    """
+    q = q.strip()
+    if not q:
+        return PaginatedResponse.create(items=[], total=0, page=page, size=size)
+    async with uow:
+        rows, total = await uow.users.search_by_username(
+            q, current_user.id, skip=(page - 1) * size, limit=size
+        )
+    items = [
+        PlayerSearchItem(
+            id=user.id,
+            username=user.username,
+            avatar_url=user.avatar_url,
+            level=user.level,
+            rating_elo=elo,
+        )
+        for user, elo in rows
+    ]
+    return PaginatedResponse.create(items=items, total=total, page=page, size=size)
 
 
 @router.get("/{player_id}", response_model=PublicPlayerResponse)

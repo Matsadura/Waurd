@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import PerkCard from '#lib/components/profile/PerkCard.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Divider from '#lib/components/ui/Divider.svelte';
 	import Filter from '#lib/components/ui/Filter.svelte';
 	import Frame from '#lib/components/ui/Frame.svelte';
-	import { perkSlots, perks } from '../mock';
+	import Notice from '#lib/components/ui/Notice.svelte';
+	import type { ActionData, PageData } from './$types';
+
+	let { data, form }: { data: PageData; form: ActionData | null } = $props();
 
 	const filters = [
 		{ label: 'All', value: 'all' },
@@ -14,30 +18,57 @@
 		{ label: 'Legendary', value: 'legendary' }
 	];
 
-	// TODO: equipping only changes this page's local state, save it with the loadout API.
-	let equipped = $state(['blood-for-blood', 'wordbreaker']);
 	let rarity = $state('all');
+	let saving = $state(false);
 
-	const full = $derived(equipped.length >= perkSlots);
+	const full = $derived(data.equipped.length >= data.slots);
 	const slots = $derived(
-		Array.from({ length: perkSlots }, (_, i) => perks.find((p) => p.id === equipped[i]))
+		Array.from({ length: data.slots }, (_, i) => data.perks.find((p) => p.id === data.equipped[i]))
 	);
-	const shown = $derived(perks.filter((p) => rarity === 'all' || p.rarity === rarity));
-	const ownedCount = perks.filter((p) => p.owned).length;
+	const shown = $derived(data.perks.filter((p) => rarity === 'all' || p.rarity === rarity));
+	const ownedCount = $derived(data.perks.filter((p) => p.owned).length);
 
-	const unequip = (id: string) => (equipped = equipped.filter((e) => e !== id));
-	const equip = (id: string) => (equipped = [...equipped, id]);
+	// the loadout after equipping or unequipping one perk; the form sends it whole
+	const without = (id: string) => data.equipped.filter((e) => e !== id);
+	const withPerk = (id: string) => [...data.equipped, id];
+
+	function submit() {
+		saving = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
+			saving = false;
+		};
+	}
 </script>
 
+{#snippet loadoutForm(
+	ids: string[],
+	label: string,
+	outline: 'secondary' | 'primary',
+	disabled = false
+)}
+	<form method="POST" action="?/save" use:enhance={submit}>
+		{#each ids as id (id)}
+			<input type="hidden" name="perk_id" value={id} />
+		{/each}
+		<Button type="submit" size="sm" outline variant={outline} disabled={disabled || saving}
+			>{label}</Button
+		>
+	</form>
+{/snippet}
+
 <svelte:head>
-	<title>Perks · Profile</title>
+	<title>Perks · Profile · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="loadout">
 	<h2 id="loadout" class="font-display text-2xl">
-		Loadout <span class="text-lg text-ash">({equipped.length} / {perkSlots})</span>
+		Loadout <span class="text-lg text-ash">({data.equipped.length} / {data.slots})</span>
 	</h2>
 	<p class="text-ash italic">The perks you carry into every duel.</p>
+	{#if form?.error}
+		<Notice class="mt-3">{form.error}</Notice>
+	{/if}
 
 	<ul class="mt-4 grid gap-4 sm:grid-cols-3">
 		{#each slots as perk, i (i)}
@@ -51,9 +82,7 @@
 							<span class="block truncate font-display text-xl">{perk.name}</span>
 							<span class="block text-base text-ash capitalize">{perk.rarity}</span>
 						</span>
-						<Button size="sm" outline variant="secondary" onclick={() => unequip(perk.id)}
-							>Unequip</Button
-						>
+						{@render loadoutForm(without(perk.id), 'Unequip', 'secondary')}
 					</Frame>
 				{:else}
 					<div
@@ -71,7 +100,7 @@
 
 <section aria-labelledby="codex">
 	<h2 id="codex" class="font-display text-2xl">
-		Codex of perks <span class="text-lg text-ash">({ownedCount} / {perks.length})</span>
+		Codex of perks <span class="text-lg text-ash">({ownedCount} / {data.perks.length})</span>
 	</h2>
 
 	<Filter
@@ -86,14 +115,15 @@
 			{#each shown as perk (perk.id)}
 				<li>
 					<PerkCard {perk}>
-						{#if equipped.includes(perk.id)}
-							<Button size="sm" outline variant="secondary" onclick={() => unequip(perk.id)}
-								>Unequip</Button
-							>
+						{#if data.equipped.includes(perk.id)}
+							{@render loadoutForm(without(perk.id), 'Unequip', 'secondary')}
 						{:else}
-							<Button size="sm" outline disabled={full} onclick={() => equip(perk.id)}
-								>{full ? 'Loadout full' : 'Equip'}</Button
-							>
+							{@render loadoutForm(
+								withPerk(perk.id),
+								full ? 'Loadout full' : 'Equip',
+								'primary',
+								full
+							)}
 						{/if}
 					</PerkCard>
 				</li>

@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { PUBLIC_BACKEND_URL } from '$app/env/public';
 import { errorMessage, serverAPIFetch } from '#lib/server/api.ts';
+import { avatarSrc } from '#lib/server/format.ts';
 import type { MatchStatus } from '#lib/utils/matchmaking.ts';
 import type { ServerGlyph } from '#lib/utils/battleSocket.svelte.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -57,6 +58,12 @@ export const load: PageServerLoad = async ({ fetch, locals, params }) => {
 		);
 	} else {
 		const match = (await matchRes.json()) as MatchDetail;
+		// full links: the backend sends /api/... paths, which only work where it shares the site
+		for (const player of [match.player1, match.player2]) {
+			if (player) {
+				player.avatar_url = avatarSrc(player.avatar_url);
+			}
+		}
 		const userId = locals.user?.id;
 		const isPlayer1 = match.player1.id === userId;
 		const isPlayer2 = match.player2?.id === userId;
@@ -79,7 +86,10 @@ export const load: PageServerLoad = async ({ fetch, locals, params }) => {
 				if (!castsRes.ok) {
 					error(
 						castsRes.status,
-						await errorMessage(castsRes, `Could not load battle chronicle (HTTP ${castsRes.status}).`)
+						await errorMessage(
+							castsRes,
+							`Could not load battle chronicle (HTTP ${castsRes.status}).`
+						)
 					);
 				} else {
 					casts = (await castsRes.json()) as MatchCast[];

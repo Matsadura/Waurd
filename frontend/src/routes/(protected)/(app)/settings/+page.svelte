@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
 	import FormField from '#lib/components/auth/FormField.svelte';
 	import SettingsSection from '#lib/components/settings/SettingsSection.svelte';
@@ -19,10 +20,41 @@
 	let code = $state('');
 
 	let twoFactorUpdated = $derived(page.url.searchParams.get('two_factor_updated') === '1');
+
+	// Forms save in place: no full reload, no resend on refresh, and the page data
+	// (navbar included) reloads afterwards, so a new name or avatar shows at once
+	let saving = $state<string | null>(null);
+	function submit(name: string): SubmitFunction {
+		return () => {
+			saving = name;
+			return async ({ update }) => {
+				await update();
+				saving = null;
+				if (name === 'avatar') {
+					clearPreview();
+				}
+			};
+		};
+	}
+
+	// The chosen picture shows right away and uploads without a second click
+	let preview = $state<string | null>(null);
+	function clearPreview() {
+		if (preview) URL.revokeObjectURL(preview);
+		preview = null;
+	}
+	function pickAvatar(event: Event & { currentTarget: HTMLInputElement }) {
+		const file = event.currentTarget.files?.[0];
+		if (file) {
+			clearPreview();
+			preview = URL.createObjectURL(file);
+			event.currentTarget.form?.requestSubmit();
+		}
+	}
 </script>
 
 <svelte:head>
-	<title>Settings</title>
+	<title>Settings · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-4xl px-3 py-6 font-body text-bone sm:px-4">
@@ -43,7 +75,7 @@
 				<div class="flex items-center gap-4">
 					<Avatar
 						name={data.user.username}
-						src={data.user.avatarUrl ?? undefined}
+						src={preview ?? data.user.avatarUrl ?? undefined}
 						alt=""
 						class="size-20 text-4xl"
 					/>
@@ -53,6 +85,7 @@
 							method="POST"
 							action="?/uploadAvatar"
 							enctype="multipart/form-data"
+							use:enhance={submit('avatar')}
 							class="flex flex-wrap items-center gap-2"
 						>
 							<input
@@ -61,14 +94,21 @@
 								required
 								accept="image/png,image/jpeg,image/webp,image/gif"
 								aria-label="Choose an avatar image"
+								onchange={pickAvatar}
 								class="max-w-full min-w-0 text-base text-ash file:mr-3 file:cursor-pointer file:border file:border-bronze/60 file:bg-transparent file:px-3 file:py-0.5 file:text-bone hover:file:border-bone"
 							/>
-							<Button type="submit" size="sm" outline>Upload</Button>
+							<Button type="submit" size="sm" outline loading={saving === 'avatar'}>Upload</Button>
 						</form>
 
 						{#if data.user.avatarUrl}
-							<form method="POST" action="?/removeAvatar">
-								<Button type="submit" size="sm" outline variant="secondary">Remove avatar</Button>
+							<form method="POST" action="?/removeAvatar" use:enhance={submit('removeAvatar')}>
+								<Button
+									type="submit"
+									size="sm"
+									outline
+									variant="secondary"
+									loading={saving === 'removeAvatar'}>Remove avatar</Button
+								>
 							</form>
 						{/if}
 
@@ -84,7 +124,12 @@
 					{/if}
 				{/if}
 
-				<form method="POST" action="?/updateProfile" class="mt-6 flex flex-col gap-5">
+				<form
+					method="POST"
+					action="?/updateProfile"
+					class="mt-6 flex flex-col gap-5"
+					use:enhance={submit('profile')}
+				>
 					<FormField
 						label="Username"
 						name="username"
@@ -109,9 +154,9 @@
 					{/if}
 
 					<div>
-						<Button type="submit">Save changes</Button>
+						<Button type="submit" loading={saving === 'profile'}>Save changes</Button>
 						<p class="mt-2 text-base text-ash italic">
-							Changing your email will require you to log in again.
+							A new email is confirmed by a link we send to it, then you log in again.
 						</p>
 					</div>
 
@@ -128,7 +173,12 @@
 			<Divider />
 
 			<SettingsSection title="Password" description="Choose a new one to keep your account safe.">
-				<form method="POST" action="?/changePassword" class="flex flex-col gap-5">
+				<form
+					method="POST"
+					action="?/changePassword"
+					class="flex flex-col gap-5"
+					use:enhance={submit('password')}
+				>
 					{#if data.user.hasPassword}
 						<FormField
 							label="Current password"
@@ -154,7 +204,7 @@
 					/>
 
 					<div>
-						<Button type="submit">Change password</Button>
+						<Button type="submit" loading={saving === 'password'}>Change password</Button>
 						<p class="mt-2 text-base text-ash italic">You will be signed out after changing it.</p>
 					</div>
 
@@ -185,7 +235,12 @@
 						A verification code was sent to your email. Enter it below.
 					</p>
 
-					<form method="POST" action="?/confirmCode" class="mt-4 flex flex-col gap-5">
+					<form
+						method="POST"
+						action="?/confirmCode"
+						class="mt-4 flex flex-col gap-5"
+						use:enhance={submit('confirmCode')}
+					>
 						<input type="hidden" name="action" value={form.action ?? ''} />
 
 						<div class="flex flex-col gap-1.5">
@@ -203,13 +258,22 @@
 						</div>
 
 						<div>
-							<Button type="submit" variant={form.action === 'disable' ? 'danger' : 'primary'}>
+							<Button
+								type="submit"
+								variant={form.action === 'disable' ? 'danger' : 'primary'}
+								loading={saving === 'confirmCode'}
+							>
 								Confirm {form.action === 'enable' ? 'enable' : 'disable'}
 							</Button>
 						</div>
 					</form>
 				{:else}
-					<form method="POST" action="?/requestCode" class="mt-4">
+					<form
+						method="POST"
+						action="?/requestCode"
+						class="mt-4"
+						use:enhance={submit('requestCode')}
+					>
 						<input
 							type="hidden"
 							name="action"
@@ -219,6 +283,7 @@
 							type="submit"
 							outline={data.twoFactorEnabled}
 							variant={data.twoFactorEnabled ? 'danger' : 'primary'}
+							loading={saving === 'requestCode'}
 						>
 							{data.twoFactorEnabled ? 'Disable two-factor' : 'Enable two-factor'}
 						</Button>

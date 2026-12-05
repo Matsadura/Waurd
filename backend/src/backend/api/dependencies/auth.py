@@ -7,6 +7,7 @@ from fastapi.security import APIKeyCookie
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.config import settings
+from backend.core.email_change import EmailChangeStore
 from backend.core.exceptions import ForbiddenException, UnauthorizedException
 from backend.core.identifiers import user_id_to_bytes
 from backend.core.password_reset import PasswordResetStore
@@ -37,6 +38,12 @@ def get_two_factor_store(redis: aioredis.Redis = Depends(get_redis)) -> TwoFacto
         max_attempts=settings.TWO_FACTOR_MAX_ATTEMPTS,
         resend_cooldown_seconds=settings.TWO_FACTOR_RESEND_COOLDOWN_SECONDS,
     )
+
+
+def get_email_change_store(
+    redis: aioredis.Redis = Depends(get_redis),
+) -> EmailChangeStore:
+    return EmailChangeStore(redis, ttl_seconds=settings.EMAIL_CHANGE_TTL_SECONDS)
 
 
 def get_password_reset_store(

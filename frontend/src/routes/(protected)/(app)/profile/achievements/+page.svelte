@@ -27,7 +27,7 @@
 </script>
 
 <svelte:head>
-	<title>Achievements · Profile</title>
+	<title>Achievements · Profile · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="deeds">

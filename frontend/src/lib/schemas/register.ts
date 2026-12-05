@@ -1,13 +1,9 @@
 import * as v from 'valibot';
+import { usernameSchema } from './profile.ts';
 
 export const registerSchema = v.pipe(
 	v.object({
-		username: v.pipe(
-			v.string(),
-			v.trim(),
-			v.minLength(3, 'Username must be at least 3 characters.'),
-			v.maxLength(32, 'Username must be at most 32 characters.')
-		),
+		username: usernameSchema,
 		email: v.pipe(v.string(), v.trim(), v.email('Please enter a valid email address.')),
 		password: v.pipe(
 			v.string(),

@@ -29,6 +29,7 @@ class MatchStatusEnum(str, enum.Enum):
 class QueueStatusEnum(str, enum.Enum):
     QUEUED = "QUEUED"
     CLAIMING = "CLAIMING"
+    FOUND = "FOUND"  # paired: waiting for both players to accept
     MATCHED = "MATCHED"
     CANCELLED = "CANCELLED"
     WAITING = "WAITING"
@@ -81,6 +82,10 @@ class QueueTicketResponse(BaseModel):
     queued_at: datetime
     matched_match_id: str | None = None
     elo: int | None = None
+    # FOUND only: the ready check. The opponent stays anonymous until both accept.
+    ready_deadline: datetime | None = None
+    you_accepted: bool | None = None
+    opponent_accepted: bool | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

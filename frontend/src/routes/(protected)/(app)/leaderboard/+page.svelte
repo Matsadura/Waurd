@@ -123,7 +123,7 @@
 </script>
 
 <svelte:head>
-	<title>Leaderboard — {meta.label}</title>
+	<title>Leaderboard · {meta.label} · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-5xl px-3 py-6 font-body text-bone sm:px-4">

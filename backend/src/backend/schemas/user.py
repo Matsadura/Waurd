@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from backend.core.identifiers import user_id_to_string
@@ -12,6 +13,15 @@ from pydantic import (
     computed_field,
     field_validator,
 )
+
+# Letters, digits, _ and -: no spaces or symbols that let one name pass for another
+USERNAME_RULE = "Username can only use letters, digits, _ and -."
+
+
+def check_username(value: str | None) -> str | None:
+    if value is not None and not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError(USERNAME_RULE)
+    return value
 
 
 class UserBase(BaseModel):
@@ -49,6 +59,8 @@ class UserCreateRequest(BaseModel):
         example="https://example.com/avatar.png",
     )
 
+    _username_rule = field_validator("username")(check_username)
+
 
 class UserUpdateRequest(BaseModel):
     """Request payload for updating a user; omitted fields are left unchanged."""
@@ -73,6 +85,8 @@ class UserUpdateRequest(BaseModel):
         description="Required with a new password or email when the account "
         "already has a password",
     )
+
+    _username_rule = field_validator("username")(check_username)
 
 
 class UserResponse(UserBase):
@@ -178,3 +192,7 @@ class UserMatchesResponse(BaseModel):
         ...,
         description="List of matches associated with the user",
     )
+
+
+class EmailChangeConfirmRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=256)

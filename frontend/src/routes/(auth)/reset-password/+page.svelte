@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<title>Reset Password</title>
+	<title>Reset Password · Waurd</title>
 </svelte:head>
 
 <AuthTitle>Reset Password</AuthTitle>

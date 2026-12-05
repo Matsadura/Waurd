@@ -120,8 +120,8 @@
 					class="active-clock-danger shrink-0 border border-danger-light bg-danger px-1.5 py-1 text-xs leading-none font-semibold whitespace-nowrap text-bone tabular-nums md:px-2.5 md:py-1.5 md:text-sm"
 					role="status"
 				>
-					<span class="sm:hidden">Abandon {graceSeconds}s</span>
-					<span class="hidden sm:inline">Abandon in {graceSeconds}s</span>
+					<span class="sm:hidden">Away {graceSeconds}s</span>
+					<span class="hidden sm:inline">Away, {graceSeconds}s left</span>
 				</span>
 			{:else}
 				<span

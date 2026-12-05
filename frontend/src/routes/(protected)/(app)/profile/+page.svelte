@@ -11,7 +11,7 @@
 </script>
 
 <svelte:head>
-	<title>Profile</title>
+	<title>Profile · Waurd</title>
 </svelte:head>
 
 <div class="grid gap-8 lg:grid-cols-[1fr_21rem]">

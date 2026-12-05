@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>Overview · Admin</title>
+	<title>Overview · Admin · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="realm">

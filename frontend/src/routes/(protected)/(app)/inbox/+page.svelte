@@ -1,5 +1,5 @@
 <svelte:head>
-	<title>Inbox</title>
+	<title>Inbox · Waurd</title>
 </svelte:head>
 
 <section class="h-96 p-6 text-text-primary">

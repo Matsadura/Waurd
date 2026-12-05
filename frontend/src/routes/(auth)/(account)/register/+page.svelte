@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>Register</title>
+	<title>Register · Waurd</title>
 </svelte:head>
 
 <form method="POST" class="flex flex-col gap-5">

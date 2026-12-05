@@ -11,7 +11,7 @@
 </script>
 
 <svelte:head>
-	<title>Verify Two-Factor Authentication</title>
+	<title>Verify Two-Factor Authentication · Waurd</title>
 </svelte:head>
 
 <AuthTitle>Two-Factor Verification</AuthTitle>

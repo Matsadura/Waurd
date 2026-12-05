@@ -6,7 +6,7 @@
 </script>
 
 <svelte:head>
-	<title>Audit log · Admin</title>
+	<title>Audit log · Admin · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="audit">

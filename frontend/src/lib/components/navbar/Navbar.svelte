@@ -3,9 +3,15 @@
 	import SearchBar from './SearchBar.svelte';
 	import ProfileMenu from './ProfileMenu.svelte';
 	import MobileNav from './MobileNav.svelte';
+	import NotificationMenu from './NotificationMenu.svelte';
+	import type { NotificationSummary } from '#lib/types/notification.ts';
 	import Button from '../ui/Button.svelte';
 
-	let { user }: { user: App.User | null } = $props();
+	let {
+		user,
+		avatarUrl,
+		notifications
+	}: { user: App.User | null; avatarUrl?: string; notifications: NotificationSummary } = $props();
 
 	const navLinks = [
 		{ href: '/play', label: 'PLAY', icon: 'gamepad-2' },
@@ -15,22 +21,32 @@
 
 	let mobileMenuOpen = $state(false);
 	let profileMenuOpen = $state(false);
+	let notificationsOpen = $state(false);
 	const username = $derived(user?.username ?? '');
 	const gameMaster = $derived(user?.role === 'GAME_MASTER');
 
 	function openMobileMenu() {
 		profileMenuOpen = false;
+		notificationsOpen = false;
 		mobileMenuOpen = true;
 	}
 
 	function toggleProfileMenu() {
 		mobileMenuOpen = false;
+		notificationsOpen = false;
 		profileMenuOpen = !profileMenuOpen;
+	}
+
+	function toggleNotifications() {
+		mobileMenuOpen = false;
+		profileMenuOpen = false;
+		notificationsOpen = !notificationsOpen;
 	}
 
 	function closeMenus() {
 		mobileMenuOpen = false;
 		profileMenuOpen = false;
+		notificationsOpen = false;
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -43,11 +59,13 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <nav
-	class="sticky top-0 z-50 w-full min-w-0
-         px-3 py-3 sm:px-2"
+	class="sticky top-0 z-50 w-full min-w-0 border-b border-bronze/30
+		bg-ink-900/95 [background-image:var(--grain)] backdrop-blur-sm"
 	aria-label="Main navigation"
 >
-	<div class="flex min-w-0 items-center justify-between gap-3">
+	<div
+		class="mx-auto flex min-w-0 items-center justify-between gap-3 px-3 py-3 sm:px-2 lg:container lg:px-4"
+	>
 		<div class="flex min-w-0 shrink-0 items-center gap-3 lg:gap-6">
 			<!-- Mobile hamburger -->
 			<button
@@ -94,38 +112,16 @@
 				<SearchBar />
 			</div>
 
-			<!-- Notification button -->
-			<!-- TODO(Anass): Connect notifications and unread status to backend data -->
-			<button
-				type="button"
-				aria-label="Notifications"
-				class="relative flex size-9 shrink-0 items-center justify-center
-					rounded-md text-text-primary/80 transition-colors
-					hover:text-accent sm:size-10"
-			>
-				<svg
-					viewBox="0 0 24 24"
-					class="size-5"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.8"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-					<path d="M10 21h4" />
-				</svg>
-				<!-- TODO(Anass): Show this indicator only when unread notifications exist -->
-				<span
-					class="absolute top-2 right-2 size-1.5 rounded-full
-						bg-accent-red"
-					aria-hidden="true"
-				></span>
-			</button>
+			<NotificationMenu
+				bind:open={notificationsOpen}
+				{notifications}
+				ontoggle={toggleNotifications}
+			/>
 
 			<ProfileMenu
 				bind:open={profileMenuOpen}
 				{username}
+				{avatarUrl}
 				{gameMaster}
 				ontoggle={toggleProfileMenu}
 			/>
@@ -136,13 +132,17 @@
 <MobileNav bind:open={mobileMenuOpen} {navLinks} />
 
 <style>
+	.desktop-nav-link[aria-current='page'] {
+		color: var(--color-primary-light);
+	}
+
 	.desktop-nav-link[aria-current='page']::before {
 		content: '';
 		position: absolute;
 		top: -0.75rem;
 		left: 50%;
 		transform: translateX(-50%);
-		border-top: 0.5rem solid var(--color-accent-red);
+		border-top: 0.5rem solid var(--color-primary-light);
 		border-left: 0.4rem solid transparent;
 		border-right: 0.4rem solid transparent;
 	}

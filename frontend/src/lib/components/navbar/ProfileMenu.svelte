@@ -1,20 +1,31 @@
 <script lang="ts">
 	import { APIFetch } from '#lib/utils/APIFetch.ts';
 	import { goto, refreshAll } from '$app/navigation';
+	import Avatar from '../ui/Avatar.svelte';
+	import Divider from '../ui/Divider.svelte';
 
 	let {
 		open = $bindable(false),
 		username,
+		avatarUrl,
 		gameMaster = false,
 		ontoggle
 	}: {
 		open?: boolean;
 		username: string;
+		avatarUrl?: string; // without one the Avatar shows the default
 		gameMaster?: boolean;
 		ontoggle: () => void;
 	} = $props();
 
 	let profileControls: HTMLDivElement;
+
+	const menuLinks = $derived([
+		{ href: '/profile', label: 'Profile' },
+		{ href: '/inbox', label: 'Inbox' },
+		{ href: '/settings', label: 'Settings' },
+		...(gameMaster ? [{ href: '/admin', label: 'Admin' }] : [])
+	]);
 
 	function closeMenu() {
 		open = false;
@@ -53,24 +64,7 @@
 		</span>
 
 		<!-- Avatar -->
-		<span
-			class="flex shrink-0 items-center justify-center
-				rounded-full border-2"
-		>
-			<svg
-				viewBox="0 0 24 26"
-				class="size-5"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<circle cx="12" cy="8" r="4" />
-				<path d="M5 21v-2a7 7 0 0 1 14 0v2" />
-			</svg>
-		</span>
+		<Avatar name={username} src={avatarUrl} class="size-8 text-lg outline-offset-2" />
 
 		<!-- Dropdown arrow -->
 		<svg
@@ -90,54 +84,22 @@
 
 	{#if open}
 		<div
-			class="absolute top-full right-0 z-70 mt-3 w-48
-				rounded-lg border border-white/15
-				bg-[#231d2b]/95 p-2 shadow-2xl backdrop-blur-xl"
+			class="absolute top-full right-0 z-70 mt-3 w-52 border border-bronze/50 bg-ink-900
+				[background-image:var(--grain)] py-2 font-body text-lg text-bone shadow-2xl shadow-black/60"
 		>
-			<a
-				href="/profile"
-				class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
-				onclick={closeMenu}
-			>
-				Profile
-			</a>
+			{#each menuLinks as link (link.href)}
+				<a href={link.href} class="row py-2" onclick={closeMenu}>{link.label}</a>
+			{/each}
 
-			<a
-				href="/inbox"
-				class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
-				onclick={closeMenu}
-			>
-				Inbox
-			</a>
-
-			<a
-				href="/settings"
-				class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
-				onclick={closeMenu}
-			>
-				Settings
-			</a>
-
-			{#if gameMaster}
-				<a
-					href="/admin"
-					class="block rounded-md px-3 py-2 text-sm hover:bg-accent"
-					onclick={closeMenu}
-				>
-					Admin
-				</a>
-			{/if}
-
-			<div class="my-1 border-t border-white/10"></div>
+			<Divider class="my-2" />
 
 			<button
 				type="button"
-				class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-accent-red"
+				class="row w-full py-2 text-left text-danger-light hover:bg-danger hover:text-bone"
 				onclick={logout}
 			>
 				Log out
 			</button>
-			<!-- TODO: Connect logout to the backend authentication endpoint -->
 		</div>
 	{/if}
 </div>

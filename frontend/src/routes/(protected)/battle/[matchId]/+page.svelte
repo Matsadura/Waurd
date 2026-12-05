@@ -33,6 +33,10 @@
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
+	// no glyphs dealt yet: the duel starts once both players are in
+	const notStarted = $derived(
+		arena.battle.state === null || arena.battle.state.you.hand.length === 0
+	);
 	const hasDraft = $derived(arena.draft !== null && !isBattleOver);
 	let showDraft = $state(false);
 
@@ -68,6 +72,10 @@
 		}
 	});
 </script>
+
+<svelte:head>
+	<title>Duel against {data.players.opponent.name} · Waurd</title>
+</svelte:head>
 
 {#if data.match.status === 'ACTIVE'}
 	<div
@@ -111,6 +119,23 @@
 						<Notice variant="danger" class="mx-auto mt-2">{arena.battle.error}</Notice>
 					</div>
 				{/key}
+			{/if}
+
+			<!-- the hand stays empty until both players are in, so say why -->
+			{#if !isBattleOver && arena.battle.status === 'connected'}
+				{#if notStarted}
+					<p class="mb-4 px-4 text-center text-lg text-ash italic" role="status">
+						Waiting for {data.players.opponent.name} to join the duel{arena.battle
+							.opponentGraceSeconds !== null
+							? `. It is called off in ${arena.battle.opponentGraceSeconds}s if they don't.`
+							: '...'}
+					</p>
+				{:else if arena.battle.opponentGraceSeconds !== null}
+					<p class="mb-4 px-4 text-center text-lg text-ash italic" role="status">
+						{data.players.opponent.name} lost the connection and has {arena.battle
+							.opponentGraceSeconds}s to come back.
+					</p>
+				{/if}
 			{/if}
 
 			<Slots />

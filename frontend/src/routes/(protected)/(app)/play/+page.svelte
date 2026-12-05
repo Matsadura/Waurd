@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import ChallengeList from '#lib/components/play/ChallengeList.svelte';
@@ -47,6 +48,13 @@
 	};
 
 	let mode = $state<MatchMode>('RANKED');
+	// why a search ended, when it sent the player back here
+	const searchEnd = $derived(page.url.searchParams.get('search'));
+	const searchNotices: Record<string, string> = {
+		expired: 'No opponent was found in 10 minutes. Try again, or try Casual, which pairs anyone.',
+		missed: 'The match was not accepted in time, so you left the queue.',
+		declined: 'You declined the match and left the queue.'
+	};
 	let seconds = $state(300);
 	// private duels are always casual: the only choice is perks or not
 	const privateModes: { value: MatchMode; label: string }[] = [
@@ -86,7 +94,7 @@
 </script>
 
 <svelte:head>
-	<title>Play</title>
+	<title>Play · Waurd</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-7xl px-3 py-6 font-body text-bone sm:px-4">
@@ -178,6 +186,9 @@
 					</div>
 				</fieldset>
 
+				{#if searchEnd && searchNotices[searchEnd]}
+					<Notice variant="warning" class="mt-5">{searchNotices[searchEnd]}</Notice>
+				{/if}
 				<form method="POST" action="?/queue" use:enhance={submit('queue')} class="mt-5">
 					<input type="hidden" name="mode" value={mode} />
 					<input type="hidden" name="time_control_seconds" value={seconds} />

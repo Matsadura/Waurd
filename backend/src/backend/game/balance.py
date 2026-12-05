@@ -99,6 +99,15 @@ MAX_LOADOUT_SLOTS = 3  # perks a player can equip; they start every match in han
 STARTING_ELO = 1200
 ELO_K_FACTOR = 32  # how far one result moves both ratings
 MAX_ALLOWED_ELO_DIFF = 200  # quick matches only pair players this close
+# ...at first: the gap grows the longer the longer-waiting player has waited, so
+# two players alone in the queue still meet. 200, 250 after 10s, ... 600 at 80s.
+ELO_DIFF_GROWTH = 50
+ELO_DIFF_GROWTH_EVERY_SECONDS = 10
+ELO_DIFF_CAP = 600
+# A queue match starts only when both players accept within this many seconds.
+READY_CHECK_SECONDS = 10
+# Turning down (or missing) a ranked match keeps you out of ranked this long.
+DECLINE_LOCKOUT_SECONDS = 30
 XP_PER_WIN = 50
 XP_PER_LOSS = 20
 # XP to go from level n to n + 1 is LEVEL_STEP * n: 100, 200, 300...

@@ -1,6 +1,9 @@
 """Avatar files on disk, with a built-in default image."""
 
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 from backend.core.config import settings
 from backend.core.identifiers import user_id_to_string
@@ -33,6 +36,30 @@ def detect_image_type(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return None
+
+
+AVATAR_SIZE = 256  # px, square; shown at most at 80px, so 256 stays sharp on 3x screens
+# A 2 MB file can still unpack to a huge image; Pillow refuses anything bigger.
+Image.MAX_IMAGE_PIXELS = 40_000_000
+
+
+def shrink_avatar(data: bytes) -> bytes:
+    """Crop to a centred square and resize to AVATAR_SIZE, as WebP.
+
+    Animated GIFs keep their first frame. Raises ValueError for files Pillow
+    cannot decode, so a corrupt image is refused instead of stored.
+    """
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image.seek(0)
+            frame = ImageOps.exif_transpose(image).convert("RGBA")
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("unreadable image") from exc
+
+    square = ImageOps.fit(frame, (AVATAR_SIZE, AVATAR_SIZE), Image.Resampling.LANCZOS)
+    out = BytesIO()
+    square.save(out, "WEBP", quality=85)
+    return out.getvalue()
 
 
 def avatar_dir() -> Path:

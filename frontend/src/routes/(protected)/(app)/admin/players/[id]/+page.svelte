@@ -20,7 +20,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.player.username} · Admin</title>
+	<title>{data.player.username} · Admin · Waurd</title>
 </svelte:head>
 
 {#snippet result(section: string)}

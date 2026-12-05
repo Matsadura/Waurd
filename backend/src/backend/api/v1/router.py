@@ -24,6 +24,7 @@ api_v1_router.include_router(two_factor.router)
 
 # No CSRF: these routes take no session or cookie.
 api_v1_router.include_router(password.router)
+api_v1_router.include_router(users.email_router)
 
 api_v1_router.include_router(
     users.router,

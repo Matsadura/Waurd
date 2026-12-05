@@ -75,6 +75,26 @@ class EmailSender:
             )
         )
 
+    async def send_email_change_link(self, recipient: str, link: str) -> None:
+        if self.mailer is None:
+            raise ServiceUnavailableException("Email delivery is not configured")
+
+        minutes = settings.EMAIL_CHANGE_TTL_SECONDS // 60
+        body = (
+            "Open this link to make this address your Waurd email:\n\n"
+            f"{link}\n\n"
+            f"It works once and expires in {minutes} minutes. If you did not ask "
+            "for this, ignore this email. Nothing changes until the link is opened."
+        )
+        await self._send(
+            MessageSchema(
+                subject="Confirm your new Waurd email",
+                recipients=[recipient],
+                body=body,
+                subtype=MessageType.plain,
+            )
+        )
+
     async def _send(self, message: MessageSchema) -> None:
         try:
             await self.mailer.send_message(message)

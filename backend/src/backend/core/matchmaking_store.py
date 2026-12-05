@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from redis.asyncio import Redis
 
 from backend.core.exceptions import BadRequestException
+from backend.game.balance import DECLINE_LOCKOUT_SECONDS
 
 # A queue is one mode and one time control, e.g. "CASUAL:300". Tickets saved
 # before modes existed have no "queue" field: they were ranked.
@@ -22,7 +23,8 @@ local existing_raw = redis.call("GET", user_key)
 if existing_raw then
     local existing = cjson.decode(existing_raw)
 
-    if existing["status"] == "MATCHED" or existing["status"] == "CLAIMING" then
+    if existing["status"] == "MATCHED" or existing["status"] == "CLAIMING"
+        or existing["status"] == "FOUND" then
         return "ERR_ALREADY_MATCHED"
     end
 
@@ -104,6 +106,45 @@ redis.call("SET", p2_key, cjson.encode(t2), "EX", 10)
 return 1
 """
 
+# Ready checks: a hash per check (p1, p2, a1, a2, state, deadline), plus a
+# sorted set of open checks by deadline for the worker to sweep.
+# Script 4: one player accepts, while the check is open and not past its deadline
+LUA_READY_ACCEPT = """
+local check = KEYS[1]
+if redis.call("HGET", check, "state") ~= "OPEN" then
+    return "GONE"
+end
+if tonumber(redis.call("HGET", check, "deadline")) < tonumber(ARGV[2]) then
+    return "GONE"
+end
+local slot = nil
+if redis.call("HGET", check, "p1") == ARGV[1] then
+    slot = "a1"
+elseif redis.call("HGET", check, "p2") == ARGV[1] then
+    slot = "a2"
+else
+    return "GONE"
+end
+redis.call("HSET", check, slot, "1")
+return "OK"
+"""
+
+# Script 5: move an open check to a final state, once. STARTING needs both
+# accepts; CLOSED (a decline or the deadline) does not. Returns 1 if it moved.
+LUA_READY_SETTLE = """
+local check = KEYS[1]
+if redis.call("HGET", check, "state") ~= "OPEN" then
+    return 0
+end
+if ARGV[1] == "STARTING" and (redis.call("HGET", check, "a1") ~= "1"
+        or redis.call("HGET", check, "a2") ~= "1") then
+    return 0
+end
+redis.call("HSET", check, "state", ARGV[1])
+return 1
+"""
+
+READY_CHECKS_KEY = "matchmaking:ready-checks"
 
 WAITS_KEPT = 20  # recent waits per mode behind the usual wait
 
@@ -114,6 +155,8 @@ class MatchmakingQueueStore:
         self._join_script = self.redis.register_script(LUA_JOIN_QUEUE)
         self._cancel_script = self.redis.register_script(LUA_CANCEL_QUEUE)
         self._claim_pair_script = self.redis.register_script(LUA_CLAIM_PAIR)
+        self._ready_accept_script = self.redis.register_script(LUA_READY_ACCEPT)
+        self._ready_settle_script = self.redis.register_script(LUA_READY_SETTLE)
 
     def _user_key(self, user_id_str: str) -> str:
         return f"matchmaking:user:{user_id_str}"
@@ -246,8 +289,10 @@ class MatchmakingQueueStore:
         """Return claimed players to QUEUED when their match could not be saved."""
         for uid in (player1_id_str, player2_id_str):
             ticket = await self.get_user_ticket(uid)
-            if ticket and ticket.get("status") == "CLAIMING":
+            if ticket and ticket.get("status") in ("CLAIMING", "FOUND"):
                 ticket["status"] = "QUEUED"
+                ticket.pop("ready_id", None)
+                ticket.pop("ready_deadline", None)
                 await self.redis.set(self._user_key(uid), json.dumps(ticket), ex=600)
 
     async def clear_matched_ticket(self, user_id_str: str) -> None:
@@ -260,7 +305,136 @@ class MatchmakingQueueStore:
     async def is_waiting_in_queue(self, user_id_str: str) -> bool:
         """True while the user is queued or being paired, not after a match."""
         ticket = await self.get_user_ticket(user_id_str)
-        return bool(ticket and ticket.get("status") in ("QUEUED", "CLAIMING"))
+        return bool(ticket and ticket.get("status") in ("QUEUED", "CLAIMING", "FOUND"))
+
+    # Ready checks -----------------------------------------------------------
+
+    def _ready_key(self, ready_id: str) -> str:
+        return f"matchmaking:ready:{ready_id}"
+
+    def _lockout_key(self, user_id_str: str) -> str:
+        return f"matchmaking:lockout:{user_id_str}"
+
+    async def open_ready_check(
+        self, player1_id_str: str, player2_id_str: str, queue: str, seconds: int
+    ) -> str:
+        """Ask two claimed players to accept their match. Both tickets become
+        FOUND; they stay in the queue list so a player who accepted can go back
+        to QUEUED with their place and wait kept."""
+        ready_id = str(uuid.uuid4())
+        deadline = datetime.now(UTC).timestamp() + seconds
+        keep = seconds + 60  # a check nobody settles still goes away
+        pipe = self.redis.pipeline()
+        pipe.hset(
+            self._ready_key(ready_id),
+            mapping={
+                "p1": player1_id_str,
+                "p2": player2_id_str,
+                "queue": queue,
+                "a1": "0",
+                "a2": "0",
+                "state": "OPEN",
+                "deadline": deadline,
+            },
+        )
+        pipe.expire(self._ready_key(ready_id), keep)
+        pipe.zadd(READY_CHECKS_KEY, {ready_id: deadline})
+        for uid in (player1_id_str, player2_id_str):
+            ticket = await self.get_user_ticket(uid)
+            if ticket is None:
+                continue
+            ticket["status"] = "FOUND"
+            ticket["ready_id"] = ready_id
+            ticket["ready_deadline"] = datetime.fromtimestamp(deadline, UTC).isoformat()
+            pipe.set(self._user_key(uid), json.dumps(ticket), ex=keep)
+        await pipe.execute()
+        return ready_id
+
+    async def get_ready_check(self, ready_id: str) -> dict | None:
+        check = await self.redis.hgetall(self._ready_key(ready_id))
+        if not check:
+            return None
+        return {
+            (k.decode() if isinstance(k, bytes) else k): (
+                v.decode() if isinstance(v, bytes) else v
+            )
+            for k, v in check.items()
+        }
+
+    async def open_ready_ids(self) -> list[str]:
+        ids = await self.redis.zrange(READY_CHECKS_KEY, 0, -1)
+        return [i.decode() if isinstance(i, bytes) else i for i in ids]
+
+    async def accept_ready(self, user_id_str: str) -> bool:
+        """Accept the match found for this player. False when there is no open
+        check for them (it timed out, or the other player declined)."""
+        ticket = await self.get_user_ticket(user_id_str)
+        if not ticket or ticket.get("status") != "FOUND":
+            return False
+        result = await self._ready_accept_script(
+            keys=[self._ready_key(ticket["ready_id"])],
+            args=[user_id_str, datetime.now(UTC).timestamp()],
+        )
+        return (result.decode() if isinstance(result, bytes) else result) == "OK"
+
+    async def claim_ready_start(self, ready_id: str) -> bool:
+        """Both accepted: claim the check so exactly one caller starts it."""
+        return bool(
+            await self._ready_settle_script(
+                keys=[self._ready_key(ready_id)], args=["STARTING"]
+            )
+        )
+
+    async def close_ready_check(
+        self, ready_id: str, declined_by: str | None = None
+    ) -> bool:
+        """End a check without a match, after a decline or at its deadline.
+        The player who declined, or who did not accept in time, leaves the queue
+        and, in ranked, is locked out for a short while. The other goes back to
+        QUEUED with their queued_at kept. False if the check had already ended."""
+        moved = await self._ready_settle_script(
+            keys=[self._ready_key(ready_id)], args=["CLOSED"]
+        )
+        await self.redis.zrem(READY_CHECKS_KEY, ready_id)
+        if not moved:
+            return False
+        check = await self.get_ready_check(ready_id) or {}
+        mode = check.get("queue", "").split(":")[0]
+        for slot in ("1", "2"):
+            uid = check.get(f"p{slot}")
+            if not uid:
+                continue
+            ticket = await self.get_user_ticket(uid)
+            if not ticket or ticket.get("ready_id") != ready_id:
+                continue
+            # back in line: after a decline, the other player; after the
+            # deadline, whoever accepted
+            accepted = check.get(f"a{slot}") == "1"
+            if uid != declined_by and (declined_by is not None or accepted):
+                ticket["status"] = "QUEUED"
+                ticket.pop("ready_id", None)
+                ticket.pop("ready_deadline", None)
+                await self.redis.set(self._user_key(uid), json.dumps(ticket), ex=600)
+            else:
+                await self.redis.delete(self._user_key(uid))
+                await self.redis.lrem(
+                    self._queue_key(self.ticket_queue(ticket)), 0, uid
+                )
+                if mode == "RANKED":
+                    await self.redis.set(
+                        self._lockout_key(uid), "1", ex=DECLINE_LOCKOUT_SECONDS
+                    )
+        await self.redis.delete(self._ready_key(ready_id))
+        return True
+
+    async def end_ready_check(self, ready_id: str) -> None:
+        """Forget a check whose match was started (or could not be)."""
+        await self.redis.zrem(READY_CHECKS_KEY, ready_id)
+        await self.redis.delete(self._ready_key(ready_id))
+
+    async def ranked_lockout_seconds(self, user_id_str: str) -> int:
+        """Seconds left before this player may queue for ranked again."""
+        return max(0, await self.redis.ttl(self._lockout_key(user_id_str)))
 
     async def finalize_matched_pair(
         self,

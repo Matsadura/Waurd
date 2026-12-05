@@ -25,6 +25,32 @@
 	const iAmInMatch = $derived(myId === match.player1.id || myId === match.player2?.id);
 	const iWon = $derived(match.winner_id === myId);
 
+	type Side = {
+		player: MatchPlayer;
+		hp: number | null;
+		eloBefore: number | null;
+		eloAfter: number | null;
+	};
+
+	// you on the left, like on the duel screen
+	const sides = $derived.by((): [Side, Side | null] => {
+		const one: Side = {
+			player: match.player1,
+			hp: match.player1_final_hp,
+			eloBefore: match.player1_elo_before,
+			eloAfter: match.player1_elo_after
+		};
+		const two: Side | null = match.player2
+			? {
+					player: match.player2,
+					hp: match.player2_final_hp,
+					eloBefore: match.player2_elo_before,
+					eloAfter: match.player2_elo_after
+				}
+			: null;
+		return two !== null && myId === two.player.id ? [two, one] : [one, two];
+	});
+
 	const bestCast = $derived.by(() => {
 		let best: MatchCast | null = null;
 		for (const cast of casts) {
@@ -42,12 +68,7 @@
 	}
 </script>
 
-{#snippet playerCard(
-	player: MatchPlayer,
-	hp: number | null,
-	eloBefore: number | null,
-	eloAfter: number | null
-)}
+{#snippet playerCard({ player, hp, eloBefore, eloAfter }: Side)}
 	{@const isWinner = match.winner_id === player.id}
 	<div class="flex flex-col items-center">
 		<Avatar
@@ -69,7 +90,8 @@
 			<span class="text-sm font-semibold tracking-widest text-warning-light uppercase">Winner</span>
 		{/if}
 		<p class="mt-1 text-base text-ash tabular-nums">
-			{hp ?? 0} HP
+			<!-- a duel abandoned before it began has no final HP -->
+			{#if hp !== null}{hp} HP{/if}
 			<span class="text-xl font-bold">
 				{#if eloBefore !== null && eloAfter !== null}
 					{@const delta = eloAfter - eloBefore}
@@ -124,22 +146,12 @@
 
 		<!-- Players -->
 		<div class="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-			{@render playerCard(
-				match.player1,
-				match.player1_final_hp,
-				match.player1_elo_before,
-				match.player1_elo_after
-			)}
+			{@render playerCard(sides[0])}
 
 			<span class="font-display text-2xl text-ash uppercase">vs</span>
 
-			{#if match.player2}
-				{@render playerCard(
-					match.player2,
-					match.player2_final_hp,
-					match.player2_elo_before,
-					match.player2_elo_after
-				)}
+			{#if sides[1]}
+				{@render playerCard(sides[1])}
 			{/if}
 		</div>
 

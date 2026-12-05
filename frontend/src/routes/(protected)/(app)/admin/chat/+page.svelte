@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>Chat · Admin</title>
+	<title>Chat · Admin · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="chat">

@@ -203,14 +203,14 @@ export const actions = {
 			return fail(outcome.status, { section, error: outcome.error, values });
 		}
 
-		if (changes.email) {
-			signOutAfterUpdate(cookies);
-		}
-
+		// The new email only takes effect from the link sent to it
 		return {
 			section,
 			error: null,
-			message: 'Profile updated successfully.'
+			message: changes.email
+				? `We sent a link to ${changes.email}. Open it to confirm your new email.` +
+					(changes.username ? ' Your new username is saved.' : '')
+				: 'Profile updated successfully.'
 		};
 	},
 

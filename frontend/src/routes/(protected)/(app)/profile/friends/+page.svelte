@@ -31,7 +31,7 @@
 </script>
 
 <svelte:head>
-	<title>Friends · Profile</title>
+	<title>Friends · Profile · Waurd</title>
 </svelte:head>
 
 {#if form?.section === 'removeFriend'}

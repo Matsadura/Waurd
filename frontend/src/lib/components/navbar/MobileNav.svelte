@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import WaurdLogo from '#lib/components/WaurdLogo.svelte';
+	import Divider from '../ui/Divider.svelte';
 	import SearchBar from './SearchBar.svelte';
 
 	type NavLink = {
@@ -26,7 +27,7 @@
 {#if open}
 	<button
 		type="button"
-		class="fixed inset-0 z-55 cursor-default bg-black/65
+		class="fixed inset-0 z-55 cursor-default bg-ink-950/80
 			backdrop-blur-[2px] md:hidden"
 		tabindex="-1"
 		aria-hidden="true"
@@ -40,19 +41,20 @@
 	aria-label="Mobile navigation"
 	inert={!open}
 	class={`fixed inset-y-0 left-0 z-60 flex w-[min(20rem,85vw)]
-		flex-col border-r border-white/10 bg-[#17131d] text-text-primary
-		shadow-2xl transition-transform duration-300 ease-out md:hidden
+		flex-col border-r border-bronze/50 bg-ink-900 [background-image:var(--grain)] font-body
+		text-bone shadow-2xl shadow-black/60
+		transition-transform duration-300 ease-out md:hidden
 		${open ? 'translate-x-0' : '-translate-x-full'}`}
 >
 	<!-- Drawer header -->
 	<div
 		class="flex min-h-16 shrink-0 items-center gap-3 border-b
-			border-white/10 px-3 py-3"
+			border-bronze/40 px-3 py-3"
 	>
 		<button
 			type="button"
-			class="flex size-10 shrink-0 items-center justify-center rounded-md
-				hover:bg-white/10"
+			class="flex size-10 shrink-0 items-center justify-center
+				text-ash transition-colors hover:text-bone"
 			aria-label="Close navigation menu"
 			onclick={closeMenu}
 		>
@@ -68,7 +70,10 @@
 			</svg>
 		</button>
 
-		<WaurdLogo href="/play" size="small" />
+		<!-- the logo SVG is 400px wide by default -->
+		<div class="w-36 [&_svg]:h-auto [&_svg]:w-full">
+			<WaurdLogo href="/play" size="small" />
+		</div>
 	</div>
 
 	<!-- Drawer links and search -->
@@ -78,9 +83,7 @@
 				<a
 					href={link.href}
 					aria-current={page.url.pathname === link.href ? 'page' : undefined}
-					class="mobile-nav-link flex items-center gap-3 rounded-md px-4 py-4
-						text-base text-text-primary transition-colors
-						hover:bg-white/5 hover:text-accent"
+					class="mobile-nav-link row justify-start py-4 text-lg tracking-wider"
 					onclick={closeMenu}
 				>
 					{#if link.icon === 'gamepad-2'}
@@ -130,15 +133,17 @@
 			{/each}
 		</div>
 
-		<div class="my-4 border-t border-white/10"></div>
-		<SearchBar mobile />
+		<Divider class="my-4" />
+		<div class="px-4">
+			<SearchBar mobile onsearch={closeMenu} />
+		</div>
 	</div>
 </nav>
 
 <style>
 	.mobile-nav-link[aria-current='page'] {
-		background: rgb(239 70 55 / 10%);
-		color: var(--color-accent-red);
+		background: color-mix(in srgb, var(--color-primary) 35%, transparent);
+		color: var(--color-primary-light);
 	}
 
 	.mobile-nav-link[aria-current='page']::before {
@@ -149,6 +154,6 @@
 		margin-right: -0.1rem;
 		border-top: 0.35rem solid transparent;
 		border-bottom: 0.35rem solid transparent;
-		border-left: 0.4rem solid var(--color-accent-red);
+		border-left: 0.4rem solid currentColor;
 	}
 </style>

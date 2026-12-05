@@ -6,7 +6,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.player.username} · Achievements</title>
+	<title>{data.player.username} · Achievements · Waurd</title>
 </svelte:head>
 
 <section aria-labelledby="deeds">

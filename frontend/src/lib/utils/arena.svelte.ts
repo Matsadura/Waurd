@@ -38,6 +38,10 @@ export class Arena {
 	perks = $derived<OwnedPerk[]>(this.battle.state?.you.perks ?? []);
 	draft = $derived(this.battle.state?.you.draft ?? null);
 	slots = $state<(number | null)[]>(Array(this.slotCount).fill(null));
+	#sentDraft = ''; // the last word in progress sent to the opponent
+
+	/* The opponent's word in progress, face up */
+	opponentDraft = $derived<ServerGlyph[]>(this.battle.state?.opponent.draft ?? []);
 	hand = $derived<HandGlyph[]>(this.glyphs.filter((g) => !this.slots.includes(g.position)));
 
 	overIndex = $state(-1); // index of the thing the glyph is over in current time (For now can be perk or word slot)
@@ -92,6 +96,24 @@ export class Arena {
 			this.turn;
 			this.slots = Array(this.slotCount).fill(null);
 			this.phase = 'idle';
+		});
+
+		// Show the word being built to the opponent, a moment after each change
+		$effect(() => {
+			if (this.turn === 'me' && this.draft === null) {
+				const positions = this.slots.filter((position): position is number => position !== null);
+				const key = positions.join(',');
+				const timer = setTimeout(() => {
+					if (key !== this.#sentDraft) {
+						this.#sentDraft = key;
+						this.battle.sendQuietly({ type: 'DRAFT_UPDATE', positions });
+					}
+				}, 120);
+
+				return () => {
+					clearTimeout(timer);
+				};
+			}
 		});
 
 		// Shake slots when the server rejects an action

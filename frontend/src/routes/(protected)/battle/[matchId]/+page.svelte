@@ -13,6 +13,7 @@
 	import PerksRack from '#lib/components/arena/PerksRack.svelte';
 	import PerkDraft from '#lib/components/arena/PerkDraft.svelte';
 	import PerksButton from './PerksButton.svelte';
+	import OpponentDraft from './OpponentDraft.svelte';
 	import PlayerHUD from './PlayerHUD.svelte';
 	import TurnBanner from './TurnBanner.svelte';
 	import GlyphsList from '#lib/components/arena/GlyphsList.svelte';
@@ -33,10 +34,8 @@
 	const isBattleOver = $derived(
 		arena.battle.aborted || (arena.battle.state !== null && arena.battle.state.winner !== null)
 	);
-	// no glyphs dealt yet: the duel starts once both players are in
-	const notStarted = $derived(
-		arena.battle.state === null || arena.battle.state.you.hand.length === 0
-	);
+	// turn 0 until both players are in (an empty hand also means the opponent's turn)
+	const notStarted = $derived(arena.battle.state === null || arena.battle.state.turn === 0);
 	const hasDraft = $derived(arena.draft !== null && !isBattleOver);
 	let showDraft = $state(false);
 
@@ -136,6 +135,10 @@
 							.opponentGraceSeconds}s to come back.
 					</p>
 				{/if}
+			{/if}
+
+			{#if !isBattleOver}
+				<OpponentDraft name={data.players.opponent.name} />
 			{/if}
 
 			<Slots />

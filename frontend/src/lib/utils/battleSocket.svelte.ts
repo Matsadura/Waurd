@@ -64,6 +64,7 @@ export type BattleState = {
 		defense?: number;
 		statuses?: Record<string, number>;
 		perk_count?: number;
+		draft?: ServerGlyph[]; // the word they are building this turn, face up
 	};
 	time_left?: {
 		you: number;
@@ -77,6 +78,7 @@ export type ServerMessage =
 	| { type: 'ACTION_REJECTED'; reason: string }
 	| { type: 'OPPONENT_DISCONNECTED'; grace_seconds: number }
 	| { type: 'OPPONENT_RECONNECTED' }
+	| { type: 'OPPONENT_DRAFT'; glyphs: ServerGlyph[] }
 	| { type: 'MATCH_ABORTED' };
 
 export type ClientMessage =
@@ -85,7 +87,8 @@ export type ClientMessage =
 	| { type: 'REROLL_PERKS' }
 	| { type: 'SELECT_PERKS'; perk_ids: string[] }
 	| { type: 'PASS_TURN' }
-	| { type: 'RESIGN' };
+	| { type: 'RESIGN' }
+	| { type: 'DRAFT_UPDATE'; positions: number[] };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'closed';
 
@@ -158,6 +161,10 @@ export class BattleSocket {
 						}, 1000);
 					} else if (message.type === 'OPPONENT_RECONNECTED') {
 						this.opponentGraceSeconds = null;
+					} else if (message.type === 'OPPONENT_DRAFT') {
+						if (this.state !== null) {
+							this.state.opponent.draft = message.glyphs;
+						}
 					} else if (message.type === 'MATCH_ABORTED') {
 						this.opponentGraceSeconds = null;
 						this.aborted = true;
@@ -214,6 +221,14 @@ export class BattleSocket {
 			}
 			this.#socket = null;
 		};
+	}
+
+	// For messages that only show something, like the word being built: when
+	// offline, skip it instead of showing an error
+	sendQuietly(message: ClientMessage) {
+		if (this.#socket !== null && this.#socket.readyState === WebSocket.OPEN) {
+			this.#socket.send(JSON.stringify(message));
+		}
 	}
 
 	send(message: ClientMessage) {

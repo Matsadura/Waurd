@@ -19,12 +19,7 @@
      cause all the units are ralative to the container size 
 	 something apperntly tailwnid never planed to support? 
 	 look up maybe I am wrong? -->
-<article
-	class="card rounded-sm"
-	data-type={glyph.type}
-	data-bonus={bonusLabel !== null ? '' : undefined}
-	style:aspect-ratio={FEEL.glyphAspectRatio}
->
+<article class="card rounded-sm" data-type={glyph.type} style:aspect-ratio={FEEL.glyphAspectRatio}>
 	<div class="card__frame rounded-sm">
 		<header class="card__header">
 			<div class="card__header-top">
@@ -32,7 +27,11 @@
 					data-len={glyph.letter.length}
 					class="card__rank inline-flex items-baseline gap-[2cqi]"
 				>
-					<span>{glyph.letter}</span>
+					<span
+						class={[
+							bonusLabel !== null && 'text-yellow-300 underline text-shadow-gray-500 text-shadow-md'
+						]}>{glyph.letter}</span
+					>
 					<b class="font-body text-[12cqi] text-warning-light tabular-nums">{glyph.effect_value}</b>
 				</span>
 				<span class="card__type">{glyph.type.toUpperCase()}</span>
@@ -49,7 +48,9 @@
 				{effect.before}<b class="text-warning-light">{glyph.effect_value}</b>{effect.after}
 			</p>
 			{#if bonusLabel !== null}
-				<span class="card__bonus text-shadow-gray-600 text-shadow-sm">{bonusLabel}</span>
+				<span class="card__bonus text-yellow-300 text-shadow-gray-500 text-shadow-md">
+					{bonusLabel}
+				</span>
 			{/if}
 		</footer>
 	</div>
@@ -86,10 +87,6 @@
 
 	.card[data-type='skill'] {
 		--card-frame: var(--color-info-light);
-	}
-
-	.card[data-bonus] {
-		--card-frame: var(--color-warning-light);
 	}
 
 	.card__frame {
@@ -172,6 +169,5 @@
 		font-size: 10cqi;
 		line-height: 1.1;
 		padding: 1.5cqi 4cqi;
-		color: var(--color-yellow-300);
 	}
 </style>

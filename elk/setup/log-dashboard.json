@@ -1,0 +1,38 @@
+{
+  "title": "Waurd Log Overview",
+  "time_range": {"from": "now-7d", "to": "now", "mode": "relative"},
+  "panels": [
+    {
+      "type": "vis",
+      "grid": {"x": 0, "y": 0, "w": 12, "h": 12},
+      "config": {
+        "title": "Log count",
+        "type": "metric",
+        "data_source": {
+          "type": "data_view_spec",
+          "index_pattern": "logs-waurd.game-devops",
+          "time_field": "@timestamp"
+        },
+        "metrics": [{"type": "primary", "operation": "count"}]
+      }
+    },
+    {
+      "type": "vis",
+      "grid": {"x": 12, "y": 0, "w": 36, "h": 12},
+      "config": {
+        "title": "Logs over time",
+        "type": "xy",
+        "layers": [{
+          "type": "line",
+          "data_source": {
+            "type": "data_view_spec",
+            "index_pattern": "logs-waurd.game-devops",
+            "time_field": "@timestamp"
+          },
+          "x": {"field": "@timestamp", "operation": "date_histogram"},
+          "y": [{"operation": "count"}]
+        }]
+      }
+    }
+  ]
+}

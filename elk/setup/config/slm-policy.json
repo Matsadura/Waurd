@@ -1,0 +1,12 @@
+{
+  "schedule": "0 0 2 * * ?",
+  "name": "<waurd-logs-{now/d}>",
+  "repository": "waurd-log-archive",
+  "config": {
+    "indices": ["logs-waurd.game-devops"],
+    "include_global_state": false
+  },
+  "retention": {
+    "expire_after": "30d"
+  }
+}

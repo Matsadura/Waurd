@@ -13,10 +13,10 @@
 	onclick={() => (showDiscardPile = !showDiscardPile)}
 	style:z-index={showDiscardPile ? '99' : 'auto'}
 >
-	<p class="tooltip font-kreon text-green-900">{showDiscardPile ? 'Hide' : 'Show'} dicard pile</p>
+	<p class="tooltip text-green-900">{showDiscardPile ? 'Hide' : 'Show'} dicard pile</p>
 	<img alt="discard pile icon" src={discardPileImg} />
 	<p
-		class="absolute right-0 bottom-4 flex aspect-square w-10 items-center justify-center rounded-full border-2 border-green-900 bg-arena-yallow-100 font-kreon text-xl text-green-900"
+		class="absolute right-0 bottom-4 flex aspect-square w-10 items-center justify-center rounded-full border-2 border-green-900 bg-arena-yallow-100 text-xl text-green-900"
 	>
 		{Object.values(getArena().discard_pile).length}
 	</p>

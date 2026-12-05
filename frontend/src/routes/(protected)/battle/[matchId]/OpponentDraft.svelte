@@ -63,6 +63,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.draft-wrap: global(.live-frame);
+		.draft-wrap :global(.live-frame) {
+			animation: none;
+		}
 	}
 </style>

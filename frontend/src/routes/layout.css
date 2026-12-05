@@ -5,14 +5,6 @@
 @import '@fontsource-variable/eb-garamond';
 @import '@fontsource/im-fell-english';
 
-@font-face {
-	font-family: 'Kreon';
-	src: url('/fonts/Kreon-Medium.ttf') format('woff2');
-	font-weight: normal;
-	font-style: normal;
-	font-display: swap;
-}
-
 @theme {
 	--color-background: #100d14;
 	--color-text-primary: #f5f3f5;
@@ -350,7 +342,6 @@
 	--color-arena-yallow-100: #fff1c3;
 	--color-glyph-skill: #063528;
 	--color-glyph-power: #063528;
-	--font-kreon: 'Kreon';
 	--animate-ready-pulse: pulse 1.4s ease-in-out infinite;
 
 	@keyframes pulse {

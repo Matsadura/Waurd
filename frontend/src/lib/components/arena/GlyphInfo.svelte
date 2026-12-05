@@ -19,7 +19,7 @@
 		</div>
 		<div class="mt-8 flex flex-col">
 			{#each Array(3) as _}
-				<div class="mb-8 font-kreon">
+				<div class="mb-8">
 					<h1 class="text-3xl font-bold text-yellow-500 text-shadow-cyan-300 text-shadow-xs">
 						Vulnerable
 					</h1>
